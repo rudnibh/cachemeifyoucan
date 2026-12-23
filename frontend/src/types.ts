@@ -1,0 +1,11 @@
+export type WorkflowNode={id:string;operation:string;version:string;inputs:string[];parameters:Record<string,unknown>;environment:string;requirements:{cpu:number;memory_mb:number;timeout_seconds:number};output:string;cache:boolean};
+export type Workflow={name:string;version:number;nodes:WorkflowNode[];targets:string[]};
+export type Task={id:string;key:string;state:string;attempts:number;started?:string;finished?:string;compute_seconds:number;cpu_seconds:number;estimated_saved_seconds:number;read_seconds:number;size:number;checksum:string;error?:string};
+export type Run={id:string;workflow:Workflow;state:string;created:string;finished?:string;tasks:Record<string,Task>;duration_seconds:number;error?:string;policy:string;kind:string;provenance:Record<string,unknown>};
+export type Artifact={key:string;checksum:string;size:number;created:string;last_access:string;frequency:number;compute_seconds:number;read_seconds:number;write_seconds:number;dependencies:string[];input_hashes:string[];reuse_probability:number;utility:number;operation:string};
+export type Cache={entries:Artifact[];decisions:{at:string;key:string;action:string;reason:string;utility:number}[];stats:Record<string,number>;used_bytes:number;budget_bytes:number;policy:string;predictor_samples:number};
+export type Worker={address:string;available:boolean;busy:boolean;environment:string;health:Record<string,unknown>};
+export type State={runs:Run[];cache:Cache;workers:Worker[];policies:string[];benchmark_running:boolean;metadata:string;metrics:{experiments:number;cache_hits:number;computed:number;skipped:number;estimated_saved_seconds:number;cpu_seconds:number;throughput_per_minute:number}};
+export type Estimate={mean:number;ci95_low:number|null;ci95_high:number|null};
+export type Summary={policy:string;phase:string;budget_bytes:number;n:number;speedup_vs_none:number|null;duration_seconds:Estimate;hit_rate:Estimate;cpu_seconds?:Estimate;storage_bytes:Estimate;p95_seconds:Estimate;prediction_seconds:Estimate};
+export type Benchmark={id:string;state:string;kind:string;error?:string;created:string;result?:{kind:string;summary:Summary[];rows:Record<string,unknown>[];config:Record<string,unknown>;methodology:string}};
