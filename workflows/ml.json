@@ -1,0 +1,136 @@
+{
+  "name": "Digits \u00b7 hyperparameter experiment",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "dataset",
+      "operation": "dataset",
+      "version": "1",
+      "inputs": [],
+      "parameters": {
+        "rows": 1500,
+        "seed": 42
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "clean",
+      "operation": "clean",
+      "version": "1",
+      "inputs": [
+        "dataset"
+      ],
+      "parameters": {},
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "preprocess",
+      "operation": "preprocess",
+      "version": "1",
+      "inputs": [
+        "clean"
+      ],
+      "parameters": {},
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "features",
+      "operation": "features",
+      "version": "1",
+      "inputs": [
+        "preprocess"
+      ],
+      "parameters": {
+        "power": 1
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "pca",
+      "operation": "pca",
+      "version": "1",
+      "inputs": [
+        "features"
+      ],
+      "parameters": {
+        "components": 16
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "train",
+      "operation": "train",
+      "version": "1",
+      "inputs": [
+        "pca"
+      ],
+      "parameters": {
+        "c": 1,
+        "seed": 42
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "evaluate",
+      "operation": "evaluate",
+      "version": "1",
+      "inputs": [
+        "train"
+      ],
+      "parameters": {},
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    }
+  ],
+  "targets": [
+    "evaluate"
+  ]
+}

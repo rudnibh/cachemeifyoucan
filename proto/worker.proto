@@ -1,0 +1,9 @@
+syntax = "proto3";
+package cachemeifyoucan;
+import "google/protobuf/struct.proto";
+// Struct is deliberately used for versioned operation-specific scientific parameters.
+// Both implementations use native protobuf codecs, not JSON-over-HTTP.
+service Worker {
+ rpc Health(google.protobuf.Struct) returns (google.protobuf.Struct);
+ rpc Execute(google.protobuf.Struct) returns (google.protobuf.Struct);
+}

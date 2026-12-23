@@ -1,0 +1,139 @@
+{
+  "name": "Numerical \u00b7 spectral laboratory",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "matrix",
+      "operation": "matrix",
+      "version": "1",
+      "inputs": [],
+      "parameters": {
+        "n": 192,
+        "seed": 42
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "eigen",
+      "operation": "eigen",
+      "version": "1",
+      "inputs": [
+        "matrix"
+      ],
+      "parameters": {},
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "signal",
+      "operation": "signal",
+      "version": "1",
+      "inputs": [],
+      "parameters": {
+        "n": 16384,
+        "seed": 42,
+        "frequency": 5
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "filter",
+      "operation": "filter",
+      "version": "1",
+      "inputs": [
+        "signal"
+      ],
+      "parameters": {
+        "cutoff": 0.1
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "fft",
+      "operation": "fft",
+      "version": "1",
+      "inputs": [
+        "filter"
+      ],
+      "parameters": {},
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "integrate",
+      "operation": "integrate",
+      "version": "1",
+      "inputs": [
+        "filter"
+      ],
+      "parameters": {},
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "heat",
+      "operation": "heat",
+      "version": "1",
+      "inputs": [],
+      "parameters": {
+        "n": 64,
+        "steps": 100,
+        "alpha": 0.2,
+        "seed": 42
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    }
+  ],
+  "targets": [
+    "eigen",
+    "fft",
+    "integrate",
+    "heat"
+  ]
+}

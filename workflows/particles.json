@@ -1,0 +1,84 @@
+{
+  "name": "Particles \u00b7 synthetic offline events",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "events",
+      "operation": "events",
+      "version": "1",
+      "inputs": [],
+      "parameters": {
+        "n": 5000,
+        "seed": 42
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "select",
+      "operation": "select",
+      "version": "1",
+      "inputs": [
+        "events"
+      ],
+      "parameters": {
+        "pt_min": 10
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "features",
+      "operation": "particle_features",
+      "version": "1",
+      "inputs": [
+        "select"
+      ],
+      "parameters": {},
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    },
+    {
+      "id": "histogram",
+      "operation": "histogram",
+      "version": "1",
+      "inputs": [
+        "features"
+      ],
+      "parameters": {
+        "bins": 50,
+        "mass_min": 0,
+        "mass_max": 200
+      },
+      "environment": "auto",
+      "requirements": {
+        "cpu": 1,
+        "memory_mb": 512,
+        "timeout_seconds": 120
+      },
+      "output": "parquet",
+      "cache": true
+    }
+  ],
+  "targets": [
+    "histogram"
+  ]
+}
