@@ -1,0 +1,52 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{amsmath,graphicx,booktabs,hyperref}
+\title{cachemeifyoucan: An Experimental Platform for\ Intermediate-Result Reuse in Scientific Workflows}
+\author{cachemeifyoucan contributors}
+\date{Research draft --- experimental system}
+\begin{document}
+\maketitle
+\begin{abstract}
+Scientific parameter sweeps often repeat preprocessing and other deterministic intermediate operations. We present an open experimental workflow engine with content-addressed artifacts, lazy DAG traversal, distributed Python workers, and ten cache policy variants. A proposed adaptive policy estimates reuse benefit per byte using causal online prediction. This document specifies the system and evaluation protocol; it does not assert performance improvements without recorded evidence. Measured execution and trace simulation are explicitly distinguished.
+\end{abstract}
+\section{System}
+A single Go orchestrator validates directed acyclic graphs and traverses requested outputs lazily. A cache hit on a downstream node skips its ancestors when no other requested branch requires them. Per-key coordination suppresses concurrent duplicate work. Python workers execute only approved operations, communicate over gRPC, and write Arrow/Parquet artifacts on a shared volume. Writes use atomic rename and integrity verification. PostgreSQL stores experiment records; Redis provides expiring worker metadata. The local developer mode uses an atomic metadata journal.
+
+Keys include operation identity/version, canonical parameters, ordered dependency fingerprints, and the actual numerical environment and operation source checksum. Source tasks include seeds or explicit dataset hashes. Non-cacheable ancestry makes descendants run-specific. The deterministic registry is a trust boundary: arbitrary uploaded code is not supported.
+
+\section{Policies}
+We compare no cache, FIFO, LRU, LFU, retained recomputation cost, cost per byte, a GreedyDual-Size adaptation, a queued-dependency-reference heuristic, predicted reuse, and CacheMind Adaptive. These are documented adaptations, not exact reproductions of every published formulation. Byte budgets and artifact semantics are shared.
+
+The base utility is
+\begin{equation}
+U(i)=\frac{P_i\max(0,T_i^{compute}-T_i^{read})}{S_i}.
+\end{equation}
+The implemented score includes a storage-pressure-weighted write penalty and a known-reference multiplier:
+\begin{equation}
+U'(i)=\frac{P_i\max(0,T_i^{compute}-T_i^{read}-\rho T_i^{write})}{S_i}(1+\log(1+q_i)).
+\end{equation}
+Here $q_i$ counts references from currently submitted DAGs, not future test workloads. Online logistic regression uses recency, frequency and queued references. Labels mature only after a 32-lookup horizon; 32 mature samples are required before leaving the heuristic cold start. Retrieval cost is exponentially smoothed. The implementation records decision reasons and measured policy overhead.
+
+\section{Workloads and provenance}
+The ML pipeline uses UCI optical digits bundled with scikit-learn, with a fixed split before scaling and PCA. Model hyperparameters vary while preprocessing stays constant. Numerical workloads include matrices, eigendecomposition, signal filtering and FFT, integration, and stable explicit heat diffusion. Offline particle events are synthetic; optional CMS educational dimuon data are imported from CERN Open Data record 545 under CC0. Neither CERN nor CMS endorses this project. Checksums, source versions and licenses accompany imported data.
+
+\section{Evaluation protocol}
+All policies receive identical seeded traces and byte budgets. Policy order is randomized across repeated trials. Cold-cache trials start empty; warm trials replay the complete same trace. We report wall time, scientific child CPU, recomputation cost, hit and byte-hit ratios, skipped tasks, storage, retrieval/write/prediction overhead, eviction count, throughput and latency quantiles. Estimated avoided compute is not measured wall-clock savings. Speedup requires an actually executed no-cache baseline.
+
+Repeated independent cache resets provide 95\% Student-$t$ confidence intervals. OS page caches are not flushed. Trace simulation uses synthetic costs and is labeled separately. Environment, thread limits, worker count, Git revision, configuration and raw trials are exported. Causal training prohibits future workload labels at decision time.
+
+\section{Results}
+No numerical claims are embedded in this draft. Generate real results using \texttt{make benchmark-quick}, then \texttt{make figures}. The following figure is included only if generated from a recorded result file; its title distinguishes measurement from simulation.
+\IfFileExists{../figures/duration_seconds.pdf}{\begin{figure}[h]\centering\includegraphics[width=\linewidth]{../figures/duration_seconds.pdf}\caption{Generated runtime results. Consult the source JSON for mode, configuration, confidence intervals and provenance.}\end{figure}}{No generated result figure is currently available.}
+
+\section{Threats to validity and limitations}
+Small laptop workloads can be dominated by child-process startup, serialization and metadata writes. The predictor may cost more than it saves. A single orchestrator and shared local disk do not establish cluster scalability. Parent-process RSS is not total workload memory. Cache budgets exclude scratch storage and experiment history. Worker environments must match. Interrupted runs require explicit resubmission. Reuse estimates, causal lookups and skipped ancestors introduce observation bias; these should be considered when interpreting prediction accuracy. Negative results must be preserved.
+
+\section{Reproducibility}
+Source: \url{https://github.com/rudnibh/cachemeifyoucan}. Raw result JSON/CSV, trace checksums and software metadata are generated by the standalone benchmark CLI. Source code is MIT licensed; dataset licenses remain separate.
+\begin{thebibliography}{9}
+\bibitem{gds} P. Cao and S. Irani. Cost-Aware WWW Proxy Caching Algorithms. USENIX Symposium on Internet Technologies and Systems, 1997.
+\bibitem{digits} E. Alpaydin and C. Kaynak. Optical Recognition of Handwritten Digits. UCI Machine Learning Repository, 1998. DOI: 10.24432/C50P49.
+\bibitem{cern} T. McCauley. Datasets derived from the Run2011A SingleElectron, SingleMu, DoubleElectron, and DoubleMu primary datasets. CERN Open Data Portal, record 545, 2017.
+\end{thebibliography}
+\end{document}

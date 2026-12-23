@@ -33,7 +33,9 @@ REGISTRY = {
 
 def fingerprint():
     """Includes code, actual library versions, platform, and numerical thread settings."""
-    data = {"python": platform.python_version(), "machine": platform.machine(),
+    digits = load_digits()
+    dataset_hash = hashlib.sha256(digits.data.astype("<f8").tobytes() + digits.target.astype("<i8").tobytes()).hexdigest()
+    data = {"digits_sha256": dataset_hash, "python": platform.python_version(), "machine": platform.machine(),
             "platform": platform.platform(), "numpy": np.__version__, "scipy": scipy.__version__,
             "sklearn": sklearn.__version__, "arrow": pa.__version__, "awkward": ak.__version__,
             "uproot": uproot.__version__, "operations": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

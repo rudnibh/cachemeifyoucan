@@ -1,0 +1,101 @@
+name: cachemeifyoucan
+x-runtime: &runtime
+  build:
+    context: .
+    dockerfile: infrastructure/Dockerfile
+  image: cachemeifyoucan:local
+  init: true
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp:size=128m
+  volumes:
+    - artifacts:/data
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+  pids_limit: 128
+  cpus: 1.0
+  mem_limit: 1536m
+services:
+  api:
+    <<: *runtime
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      LISTEN: 0.0.0.0:8080
+      DATA_DIR: /data
+      WORKERS: worker-1:50051,worker-2:50051
+      DATABASE_URL: postgresql://cachemind:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/cachemind
+      REDIS_URL: redis://redis:6379/0
+      API_TOKEN: ${API_TOKEN:-}
+      CACHE_BUDGET_BYTES: ${CACHE_BUDGET_BYTES:-67108864}
+      CACHE_POLICY: ${CACHE_POLICY:-adaptive}
+      API_INTERNAL_URL: http://127.0.0.1:8080
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      worker-1: {condition: service_started}
+      worker-2: {condition: service_started}
+    healthcheck:
+      test: [CMD, python3, -c, "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:8080/api/health',headers={'Authorization':'Bearer '+os.getenv('API_TOKEN','')}); urllib.request.urlopen(r,timeout=2)"]
+      interval: 15s
+      timeout: 4s
+      retries: 5
+  worker-1:
+    <<: *runtime
+    command: [python3, -m, workers.server]
+    environment: &worker-env
+      WORKER_LISTEN: 0.0.0.0:50051
+      DATA_DIR: /data
+  worker-2:
+    <<: *runtime
+    command: [python3, -m, workers.server]
+    environment: *worker-env
+  postgres:
+    image: postgres:16.9-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cachemind
+      POSTGRES_DB: cachemind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes: [metadata:/var/lib/postgresql/data]
+    mem_limit: 512m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U cachemind]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  redis:
+    image: redis:7.4.4-alpine
+    command: [redis-server, --maxmemory, 64mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.25
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  prometheus:
+    image: prom/prometheus:v3.4.0
+    profiles: [monitoring]
+    ports: ["127.0.0.1:9090:9090"]
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    mem_limit: 256m
+    cpus: 0.25
+  grafana:
+    image: grafana/grafana:12.0.1
+    profiles: [monitoring]
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    mem_limit: 256m
+    cpus: 0.25
+volumes:
+  artifacts:
+  metadata:
