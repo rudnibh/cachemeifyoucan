@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-24. Work paused at the user's request after the UI and retained-output milestones.
+Last updated: 2026-12-24. Active development resumed after the UI and retained-output milestones.
 
 This is an experimental research system. Implemented does not mean production validated. The full original scope is not complete.
 
@@ -29,6 +29,7 @@ This is an experimental research system. Implemented does not mean production va
 - `go vet ./...` and Go formatting checks passed.
 - Live integration passed cold/warm execution, changed-model reuse, corrupt-artifact recomputation, simultaneous workflow deduplication, cached/uncached numerical output equivalence, and numerical/particle workflows.
 - GitHub pushes use the user's SSH remote.
+- Hosted [GitHub Actions run 51578005639](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51578005639) passed for commit `829bc0d`, including live integration and browser checks.
 - Real-worker cancellation now passes; the full live integration suite exits successfully and writes its report.
 - `make lint` passes, including Ruff with numerical thread limits still configured before scientific imports.
 - Six Playwright checks pass across desktop and mobile Chromium: all seven views, graph rendering, responsive widths, theme persistence, result downloads, and confirmation before deletion. Overview and Studio screenshots were visually reviewed. Tests use isolated UI fixtures; scientific results are verified separately by live integration.
@@ -36,16 +37,15 @@ This is an experimental research system. Implemented does not mean production va
 
 ## Local validation environment
 
-Browser checks used Node 22 and the existing local Chrome executable. The installed Node 26 stalls the pinned Playwright release; use Node 22 for browser tests. CI uses Node 22 and downloads Playwright Chromium. Passing local checks do not establish a successful hosted CI run.
+Browser checks used Node 22 and the existing local Chrome executable. The installed Node 26 stalls the pinned Playwright release; use Node 22 for browser tests. CI uses Node 22 and downloads Playwright Chromium; its hosted run also passed.
 
 ## Not yet completed or validated
 
 - Docker Compose runtime validation: the local machine has Docker CLI but no Compose command available.
-- Hosted GitHub Actions execution and broader browser coverage beyond Chromium.
+- Broader browser coverage beyond Chromium.
 - Actual repeated benchmark campaign, generated research figures and evaluated policy results. No benchmark superiority claim is justified.
 - LaTeX compilation: pdflatex was not available on the local PATH.
-- CERN download/conversion validation and complete dataset provenance documentation.
-- Detailed security, dataset, policy and methodology documents linked from the README; these links are planned and not all files exist yet.
+- CERN download/conversion validation and importer failure-path tests. [Dataset provenance](datasets.md) is documented, but live conversion remains unverified.
 - Full dependency lock coverage for Python transitives, hardened storage/scratch quotas, exhaustive metrics and reliability review.
 - Optional S3 adapter and remote-volume deployment support.
 
