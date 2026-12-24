@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-24. Active development resumed after the UI and retained-output milestones.
+Last updated: 2026-12-24. Work paused at the user's request after the UI, retained-output, documentation and importer-hardening milestones.
 
 This is an experimental research system. Implemented does not mean production validated. The full original scope is not complete.
 
