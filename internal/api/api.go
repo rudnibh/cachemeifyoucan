@@ -4,11 +4,13 @@ import (
 	"cachemeifyoucan/internal/cache"
 	"cachemeifyoucan/internal/dag"
 	"cachemeifyoucan/internal/engine"
+	"cachemeifyoucan/internal/results"
 	"cachemeifyoucan/internal/worker"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -69,6 +71,8 @@ func (s *Server) Handler() http.Handler {
 		reply(w, 200, run)
 	})
 	mux.HandleFunc("POST /api/runs", s.start)
+	mux.HandleFunc("GET /api/runs/{id}/outputs/{node}", s.output)
+	mux.HandleFunc("DELETE /api/runs/{id}/outputs", s.deleteOutputs)
 	mux.HandleFunc("POST /api/runs/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
 		if !s.Engine.Cancel(r.PathValue("id")) {
 			failure(w, 409, fmt.Errorf("run is not active"))
@@ -135,7 +139,44 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	busy := s.benchmarkKey != ""
 	s.mu.Unlock()
-	reply(w, 200, map[string]any{"runs": runs, "cache": s.Engine.Cache.Snapshot(), "workers": s.Pool.Snapshot(), "policies": cache.Policies, "benchmark_running": busy, "metadata": s.Engine.Repo.Mode(), "metrics": map[string]any{"experiments": len(runs), "cache_hits": hits, "computed": computed, "skipped": skipped, "estimated_saved_seconds": saved, "cpu_seconds": cpu, "throughput_per_minute": float64(len(runs)) / max(1, time.Since(s.started).Minutes())}})
+	reply(w, 200, map[string]any{"runs": runs, "cache": s.Engine.Cache.Snapshot(), "results": s.Engine.Results.Snapshot(), "workers": s.Pool.Snapshot(), "policies": cache.Policies, "benchmark_running": busy, "metadata": s.Engine.Repo.Mode(), "metrics": map[string]any{"experiments": len(runs), "cache_hits": hits, "computed": computed, "skipped": skipped, "estimated_saved_seconds": saved, "cpu_seconds": cpu, "throughput_per_minute": float64(len(runs)) / max(1, time.Since(s.started).Minutes())}})
+}
+
+func (s *Server) output(w http.ResponseWriter, r *http.Request) {
+	b, entry, err := s.Engine.Results.Get(r.PathValue("id"), r.PathValue("node"))
+	if err != nil {
+		code := http.StatusConflict
+		if errors.Is(err, results.ErrNotFound) {
+			code = http.StatusNotFound
+		}
+		failure(w, code, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.apache.parquet")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+r.PathValue("node")+`.parquet"`)
+	w.Header().Set("ETag", `"`+entry.Checksum+`"`)
+	_, _ = w.Write(b)
+}
+
+func (s *Server) deleteOutputs(w http.ResponseWriter, r *http.Request) {
+	run, ok := s.Engine.Get(r.PathValue("id"))
+	if !ok {
+		failure(w, 404, fmt.Errorf("run not found"))
+		return
+	}
+	if run.State == "queued" || run.State == "running" {
+		failure(w, 409, fmt.Errorf("wait for the run to finish before deleting outputs"))
+		return
+	}
+	if err := s.Engine.Results.Delete(run.ID); err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, results.ErrNotFound) {
+			code = http.StatusNotFound
+		}
+		failure(w, code, err)
+		return
+	}
+	reply(w, 200, map[string]string{"status": "outputs deleted; run history preserved"})
 }
 func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	var workflow dag.Workflow

@@ -4,6 +4,7 @@ import (
 	"cachemeifyoucan/internal/cache"
 	"cachemeifyoucan/internal/dag"
 	"cachemeifyoucan/internal/metadata"
+	resultstore "cachemeifyoucan/internal/results"
 	"cachemeifyoucan/internal/worker"
 	"context"
 	"crypto/rand"
@@ -39,17 +40,18 @@ type Task struct {
 	Error                 string     `json:"error,omitempty"`
 }
 type Run struct {
-	ID              string           `json:"id"`
-	Workflow        dag.Workflow     `json:"workflow"`
-	State           string           `json:"state"`
-	Created         time.Time        `json:"created"`
-	Finished        *time.Time       `json:"finished,omitempty"`
-	Tasks           map[string]*Task `json:"tasks"`
-	DurationSeconds float64          `json:"duration_seconds"`
-	Error           string           `json:"error,omitempty"`
-	Policy          string           `json:"policy"`
-	Kind            string           `json:"kind"`
-	Provenance      map[string]any   `json:"provenance"`
+	ID              string                       `json:"id"`
+	Workflow        dag.Workflow                 `json:"workflow"`
+	State           string                       `json:"state"`
+	Created         time.Time                    `json:"created"`
+	Finished        *time.Time                   `json:"finished,omitempty"`
+	Tasks           map[string]*Task             `json:"tasks"`
+	DurationSeconds float64                      `json:"duration_seconds"`
+	Error           string                       `json:"error,omitempty"`
+	Policy          string                       `json:"policy"`
+	Kind            string                       `json:"kind"`
+	Provenance      map[string]any               `json:"provenance"`
+	Outputs         map[string]resultstore.Entry `json:"outputs,omitempty"`
 }
 type flight struct{ done chan struct{} }
 type Engine struct {
@@ -58,6 +60,7 @@ type Engine struct {
 	Repo    *metadata.Repository
 	Pool    Executor
 	Root    string
+	Results *resultstore.Store
 	runs    map[string]*Run
 	cancel  map[string]context.CancelFunc
 	flights map[string]*flight
@@ -67,9 +70,20 @@ type Engine struct {
 	stop    context.CancelFunc
 }
 
-func New(root string, c *cache.Store, r *metadata.Repository, p Executor) (*Engine, error) {
+func New(root string, c *cache.Store, r *metadata.Repository, p Executor, resultBudgets ...int64) (*Engine, error) {
+	budget := resultstore.DefaultBudget
+	if len(resultBudgets) > 1 {
+		return nil, fmt.Errorf("expected at most one result budget")
+	}
+	if len(resultBudgets) == 1 {
+		budget = resultBudgets[0]
+	}
+	outputs, err := resultstore.Open(filepath.Join(root, "results"), budget)
+	if err != nil {
+		return nil, err
+	}
 	ctx, stop := context.WithCancel(context.Background())
-	e := &Engine{Cache: c, Repo: r, Pool: p, Root: root, runs: map[string]*Run{}, cancel: map[string]context.CancelFunc{}, flights: map[string]*flight{}, ctx: ctx, stop: stop}
+	e := &Engine{Cache: c, Repo: r, Pool: p, Root: root, Results: outputs, runs: map[string]*Run{}, cancel: map[string]context.CancelFunc{}, flights: map[string]*flight{}, ctx: ctx, stop: stop}
 	rows, err := r.List("run")
 	if err != nil {
 		return nil, err
@@ -419,6 +433,17 @@ func (e *Engine) execute(ctx context.Context, r *Run, volatile map[string]bool) 
 	if runErr == nil {
 		runErr = ctx.Err()
 	}
+	if runErr == nil {
+		sources := map[string]resultstore.Source{}
+		for _, target := range targets {
+			out := results[target]
+			sources[target] = resultstore.Source{Path: filepath.Join(e.Root, out.path), Checksum: out.hash}
+		}
+		_, runErr = e.Results.Save(r.ID, sources)
+		if runErr == nil {
+			runErr = ctx.Err()
+		}
+	}
 	e.finish(r, started, runErr)
 }
 func (e *Engine) finish(r *Run, started time.Time, err error) {
@@ -469,6 +494,7 @@ func (e *Engine) List() []Run {
 		b, _ := json.Marshal(r)
 		var v Run
 		_ = json.Unmarshal(b, &v)
+		v.Outputs = e.Results.List(r.ID)
 		out = append(out, v)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })

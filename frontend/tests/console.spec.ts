@@ -65,3 +65,33 @@ test('theme preference persists and charts follow it', async ({page}) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('canvas')).toHaveCount(1);
 });
+
+test('saved results download and require confirmation before removal', async ({page}) => {
+  let outputs: Record<string, {checksum: string; size: number}> = {evaluate: {checksum: 'test-only', size: 7}};
+  const run = {id: 'ui-fixture', workflow, state: 'completed', created: '2026-01-01T00:00:00Z',
+    duration_seconds: 1, policy: 'none', tasks: {}, provenance: {}};
+  let removed = false;
+  await page.route('**/api/state', route => route.fulfill({json: {...state, runs: [{...run, outputs}]}}));
+  await page.route('**/api/runs/ui-fixture/outputs/evaluate', route => route.fulfill({
+    contentType: 'application/vnd.apache.parquet', body: 'fixture',
+  }));
+  await page.route('**/api/runs/ui-fixture/outputs', route => {
+    expect(route.request().method()).toBe('DELETE');
+    outputs = {}; removed = true;
+    return route.fulfill({json: {status: 'deleted'}});
+  });
+  await page.goto('/');
+  await page.getByRole('row').filter({hasText: workflow.name}).click();
+  await expect(page.getByRole('heading', {name: 'Saved outputs'})).toBeVisible();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', {name: /evaluate.*7 B/}).click();
+  expect((await downloaded).suggestedFilename()).toBe('evaluate.parquet');
+  await page.getByRole('button', {name: 'Remove saved files'}).click();
+  expect(removed).toBe(false);
+  await page.getByRole('button', {name: 'Keep files'}).click();
+  expect(removed).toBe(false);
+  await page.getByRole('button', {name: 'Remove saved files'}).click();
+  await page.getByRole('button', {name: 'Remove files', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Saved outputs'})).toHaveCount(0);
+  expect(removed).toBe(true);
+});

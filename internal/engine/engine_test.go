@@ -203,3 +203,37 @@ func TestRecoveryMarksInterrupted(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestOutputsSurviveNoCacheAndRestart(t *testing.T) {
+	e, _, w := fixture(t)
+	if err := e.Cache.Configure("none", 0); err != nil {
+		t.Fatal(err)
+	}
+	id, err := e.Start(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := await(t, e, id)
+	if r.State != "completed" || len(r.Outputs) != 1 {
+		t.Fatal(r.State, r.Error, r.Outputs)
+	}
+	e.Shutdown()
+	if _, err := os.Stat(filepath.Join(e.Root, "runs", id)); !os.IsNotExist(err) {
+		t.Fatal("scratch was not removed", err)
+	}
+	fresh, err := New(e.Root, e.Cache, e.Repo, e.Pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Shutdown()
+	b, entry, err := fresh.Results.Get(id, "evaluate")
+	if err != nil || dag.Hash(b) != r.Tasks["evaluate"].Checksum || entry != r.Outputs["evaluate"] {
+		t.Fatal(entry, err)
+	}
+	if err = e.Cache.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = fresh.Results.Get(id, "evaluate"); err != nil {
+		t.Fatal("cache clearing removed output", err)
+	}
+}

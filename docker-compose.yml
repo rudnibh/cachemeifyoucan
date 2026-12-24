@@ -29,6 +29,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       API_TOKEN: ${API_TOKEN:-}
       CACHE_BUDGET_BYTES: ${CACHE_BUDGET_BYTES:-67108864}
+      RESULT_BUDGET_BYTES: ${RESULT_BUDGET_BYTES:-1073741824}
       CACHE_POLICY: ${CACHE_POLICY:-adaptive}
       API_INTERNAL_URL: http://127.0.0.1:8080
     depends_on:

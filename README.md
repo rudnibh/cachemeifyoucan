@@ -75,6 +75,10 @@ The console uses a spacious editorial layout, near-white surfaces, and restraine
 
 `make e2e` checks all seven console views, responsive layouts, and saved themes in desktop and mobile Chromium using isolated UI fixtures. Install the browser first with `cd frontend && npx playwright install chromium`. GitHub Actions runs builds, lint, race tests, scientific tests, live integration, and browser checks on pushes and pull requests.
 
+Completed workflow targets are retained separately from the reusable cache, including with policy `none`. Open a run in Workflows and use **Saved outputs** to download verified Parquet files or remove them with confirmation. The run history stays intact. API equivalents are `GET /api/runs/{id}/outputs/{node}` and `DELETE /api/runs/{id}/outputs`.
+
+`RESULT_BUDGET_BYTES` defaults to 1 GiB and is separate from `CACHE_BUDGET_BYTES`. New runs fail explicitly if their outputs do not fit; existing results are never automatically evicted. Result bytes count against this quota, including incomplete files left by a crash; metadata and active scratch do not. Older runs created before retention was added have no saved outputs and must be resubmitted. See [storage and deployment limits](docs/security.md).
+
 Bundled workflows:
 
 - **ML:** UCI handwritten digits → cleaning → train-only scaling → feature expansion → PCA → logistic regression → held-out evaluation. A changed model parameter preserves reusable preprocessing.

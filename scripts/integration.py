@@ -1,5 +1,6 @@
 """Live gRPC/API integration using an isolated artifact volume and real scientific tasks."""
 import concurrent.futures
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchmarks.run import API
 
@@ -18,7 +21,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='cachemeifyoucan-integration-') as directory:
         env = {**os.environ, 'DATA_DIR': directory, 'WORKER_LISTEN': '127.0.0.1:15051', 'WORKERS': '127.0.0.1:15051',
                'LISTEN': '127.0.0.1:18080', 'API_INTERNAL_URL': 'http://127.0.0.1:18080', 'PYTHON': sys.executable,
-               'CACHE_POLICY': 'lru', 'CACHE_BUDGET_BYTES': str(64 << 20), 'API_TOKEN': '', 'DATABASE_URL': '', 'REDIS_URL': ''}
+               'CACHE_POLICY': 'lru', 'CACHE_BUDGET_BYTES': str(64 << 20), 'RESULT_BUDGET_BYTES': str(64 << 20),
+               'API_TOKEN': '', 'DATABASE_URL': '', 'REDIS_URL': ''}
         processes = []
         with open(Path(directory)/'services.log', 'w+') as log:
             try:
@@ -61,6 +65,24 @@ def main():
                 assert uncached['tasks']['evaluate']['checksum'] == repaired['tasks']['evaluate']['checksum']
                 assert api.call('cache')['used_bytes'] == 0
                 print('PASS: cached/uncached numerical output equivalence')
+                for saved in (cold, uncached):
+                    url = api.url + f'/api/runs/{saved["id"]}/outputs/evaluate'
+                    with urllib.request.urlopen(url, timeout=10) as response:
+                        assert hashlib.sha256(response.read()).hexdigest() == saved['tasks']['evaluate']['checksum']
+                assert api.call('cache')['used_bytes'] == 0
+                retained = Path(directory)/'results'/uncached['id']/'evaluate.parquet'
+                retained.write_bytes(b'tampered result')
+                try:
+                    urllib.request.urlopen(api.url + f'/api/runs/{uncached["id"]}/outputs/evaluate', timeout=10)
+                except urllib.error.HTTPError as error:
+                    assert error.code == 409
+                else:
+                    raise AssertionError('corrupt retained result was served')
+                api.call(f'runs/{uncached["id"]}/outputs', 'DELETE')
+                deleted = api.call(f'runs/{uncached["id"]}')
+                assert deleted['state'] == 'completed' and not deleted.get('outputs')
+                assert not retained.exists()
+                print('PASS: retained cached/uncached outputs, corruption detection, and deletion')
                 for name in ('numerical', 'particles'):
                     result = api.run(json.loads(Path(f'workflows/{name}.json').read_text()))
                     assert result['state'] == 'completed'
@@ -84,7 +106,7 @@ def main():
                 print('PASS: task cancellation')
                 report = {'kind': 'measured-integration-check', 'cold_seconds': cold['duration_seconds'],
                           'warm_seconds': warm['duration_seconds'], 'changed_seconds': changed['duration_seconds'],
-                          'checks': 7, 'environment': cold['provenance']}
+                          'checks': 8, 'environment': cold['provenance']}
                 Path('research/results').mkdir(parents=True, exist_ok=True)
                 Path('research/results/integration.json').write_text(json.dumps(report, indent=2)+'\n')
             except Exception:

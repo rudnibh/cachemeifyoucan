@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-24. Development resumed.
+Last updated: 2026-12-24. Work paused at the user's request after the UI and retained-output milestones.
 
 This is an experimental research system. Implemented does not mean production validated. The full original scope is not complete.
 
@@ -17,6 +17,7 @@ This is an experimental research system. Implemented does not mean production va
 - React dashboard: Overview, DAG Studio, comparison, cache explorer, benchmark lab, infrastructure and research.
 - Restrained light/pastel interface with grouped navigation, direct starter workflows, responsive layouts, and an optional saved dark theme; consistent cachemeifyoucan branding.
 - GitHub Actions workflow for build, lint, race/scientific tests, live integration, and desktop/mobile browser checks.
+- Retained terminal outputs independent of cache policy, with a separate byte quota, atomic publication, checksum-verified downloads, restart loading, and confirmed removal in the console.
 - Native Makefile commands, Compose/Docker configuration, Prometheus/Grafana configuration.
 - CERN import script, scientific figure generator, LaTeX research draft, README, contribution guide, MIT license and citation metadata.
 
@@ -30,7 +31,8 @@ This is an experimental research system. Implemented does not mean production va
 - GitHub pushes use the user's SSH remote.
 - Real-worker cancellation now passes; the full live integration suite exits successfully and writes its report.
 - `make lint` passes, including Ruff with numerical thread limits still configured before scientific imports.
-- Four Playwright checks pass across desktop and mobile Chromium: all seven views, graph rendering, responsive widths, and theme persistence. Overview and Studio screenshots were visually reviewed. Tests use isolated UI fixtures; scientific results are verified separately by live integration.
+- Six Playwright checks pass across desktop and mobile Chromium: all seven views, graph rendering, responsive widths, theme persistence, result downloads, and confirmation before deletion. Overview and Studio screenshots were visually reviewed. Tests use isolated UI fixtures; scientific results are verified separately by live integration.
+- Result-store race tests cover quota enforcement under concurrent admission, corruption, restart persistence, deletion, invalid names, and accounting for unpublished crash leftovers. Live integration verifies downloads after cache clearing and no-cache execution, plus rejection and removal of a corrupted retained output.
 
 ## Local validation environment
 
@@ -54,5 +56,5 @@ Browser checks used Node 22 and the existing local Chrome executable. The instal
 - Interrupted runs require explicit resubmission, which reuses verified cached stages.
 - Predictor model and decision journal are process-local; cache entries persist, and snapshots are mirrored to PostgreSQL.
 - Task CPU measures scientific child work, not total system CPU including orchestration and process startup.
-- Terminal output retrieval currently depends on cache retention; no-cache output preservation needs further work.
+- Saved targets have a separate 1 GiB default quota and survive cache clearing. There is no automatic output archival; users remove saved files explicitly. Old runs have no retroactive output recovery. Crash leftovers count against the result quota and require operator inspection before removal.
 - Resource envelopes, benchmark isolation, policy accounting and persistence failure handling need additional review before production use.

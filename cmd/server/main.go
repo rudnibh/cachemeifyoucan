@@ -63,7 +63,11 @@ func main() {
 	}
 	defer pool.Close()
 	pool.Refresh(ctx)
-	eng, err := engine.New(root, store, repo, pool)
+	resultBudget, err := strconv.ParseInt(env("RESULT_BUDGET_BYTES", "1073741824"), 10, 64)
+	if err != nil {
+		log.Fatal(err)
+	}
+	eng, err := engine.New(root, store, repo, pool, resultBudget)
 	if err != nil {
 		log.Fatal(err)
 	}
