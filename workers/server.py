@@ -1,7 +1,11 @@
 """One CPU task per worker; child processes make cancellation and hard deadlines effective."""
 import os
-for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
-    os.environ[variable] = "1"
+# Configure native thread pools before importing scientific libraries, including
+# when multiprocessing imports this module in a fresh child interpreter.
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
 import concurrent.futures
 import hashlib
 import json

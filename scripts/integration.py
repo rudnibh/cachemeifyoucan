@@ -66,13 +66,21 @@ def main():
                     assert result['state'] == 'completed'
                 print('PASS: numerical and offline particle workflows')
                 run_id = api.call('runs', 'POST', workflow)['id']
+                for _ in range(100):
+                    active = api.call(f'runs/{run_id}')
+                    if any(t['state'] == 'running' for t in active['tasks'].values()):
+                        break
+                    time.sleep(.01)
+                else:
+                    raise AssertionError(f'run did not start before cancellation: {active}')
                 api.call(f'runs/{run_id}/cancel', 'POST')
                 for _ in range(100):
                     cancelled = api.call(f'runs/{run_id}')
                     if cancelled['state'] == 'cancelled':
                         break
                     time.sleep(.05)
-                assert cancelled['state'] == 'cancelled'
+                assert cancelled['state'] == 'cancelled', cancelled
+                assert not any(t['state'] in ('running', 'pending', 'failed') for t in cancelled['tasks'].values()), cancelled
                 print('PASS: task cancellation')
                 report = {'kind': 'measured-integration-check', 'cold_seconds': cold['duration_seconds'],
                           'warm_seconds': warm['duration_seconds'], 'changed_seconds': changed['duration_seconds'],

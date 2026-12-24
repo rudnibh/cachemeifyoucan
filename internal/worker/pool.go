@@ -49,6 +49,11 @@ func call(ctx context.Context, n *Endpoint, method string, in map[string]any) (m
 	}
 	out := &structpb.Struct{}
 	e = n.conn.Invoke(ctx, "/cachemeifyoucan.Worker/"+method, req, out)
+	// gRPC status errors do not wrap context.Canceled/DeadlineExceeded.
+	// Preserve local context semantics for the scheduler's terminal states.
+	if e != nil && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	return out.AsMap(), e
 }
 func (p *Pool) Refresh(ctx context.Context) {
