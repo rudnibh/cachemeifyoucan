@@ -140,7 +140,8 @@ def execute(op, p, paths, data_root):
             with uproot.open(path) as root:
                 events = root["Events"].arrays(["px1", "py1", "pz1", "E1", "px2", "py2", "pz2", "E2"], library="ak", entry_stop=100000)
             a = {k: ak.to_numpy(events[k]) for k in events.fields}
-            meta.update(source="CERN Open Data record 545", content_sha256=digest, license="CC0-1.0")
+            meta.update(source="checksum-verified imported event data", content_sha256=digest,
+                        license="see import provenance manifest")
         else:
             n = number(p, "n", 5000, 100, 100000, True)
             for i in (1, 2):
