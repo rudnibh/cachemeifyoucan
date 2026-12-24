@@ -46,7 +46,7 @@ func main() {
 	}
 	req, _ := http.NewRequest(method, *url+path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	if token := os.Getenv("CACHEMIND_TOKEN"); token != "" {
+	if token := os.Getenv("CACHEMEIFYOUCAN_TOKEN"); token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	client := &http.Client{Timeout: 30 * time.Second}

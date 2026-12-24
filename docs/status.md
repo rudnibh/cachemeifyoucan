@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-23. Work paused at the user's request.
+Last updated: 2026-12-24. Development resumed.
 
 This is an experimental research system. Implemented does not mean production validated. The full original scope is not complete.
 
@@ -15,6 +15,8 @@ This is an experimental research system. Implemented does not mean production va
 - Real digits ML, numerical and deterministic synthetic particle workflows.
 - Standalone real benchmark CLI and explicitly labeled Go trace replay using the same policy package.
 - React dashboard: Overview, DAG Studio, comparison, cache explorer, benchmark lab, infrastructure and research.
+- Restrained light/pastel interface with grouped navigation, direct starter workflows, responsive layouts, and an optional saved dark theme; consistent cachemeifyoucan branding.
+- GitHub Actions workflow for build, lint, race/scientific tests, live integration, and desktop/mobile browser checks.
 - Native Makefile commands, Compose/Docker configuration, Prometheus/Grafana configuration.
 - CERN import script, scientific figure generator, LaTeX research draft, README, contribution guide, MIT license and citation metadata.
 
@@ -26,17 +28,18 @@ This is an experimental research system. Implemented does not mean production va
 - `go vet ./...` and Go formatting checks passed.
 - Live integration passed cold/warm execution, changed-model reuse, corrupt-artifact recomputation, simultaneous workflow deduplication, cached/uncached numerical output equivalence, and numerical/particle workflows.
 - GitHub pushes use the user's SSH remote.
+- Real-worker cancellation now passes; the full live integration suite exits successfully and writes its report.
+- `make lint` passes, including Ruff with numerical thread limits still configured before scientific imports.
+- Four Playwright checks pass across desktop and mobile Chromium: all seven views, graph rendering, responsive widths, and theme persistence. Overview and Studio screenshots were visually reviewed. Tests use isolated UI fixtures; scientific results are verified separately by live integration.
 
-## Known failing checks — not suppressed
+## Local validation environment
 
-- `scripts/integration.py` fails its final cancellation-state assertion with a real gRPC worker. The earlier checks pass, but the full integration suite is **not passing**. No final integration result file is written on this failure.
-- `make lint` fails Python Ruff checks: unused `sys` in `benchmarks/run.py`; imports following numerical-thread environment configuration in `workers/server.py`. Bootstrap imports in recently added scripts also need review. Thread limits must remain configured before numerical imports.
+Browser checks used Node 22 and the existing local Chrome executable. The installed Node 26 stalls the pinned Playwright release; use Node 22 for browser tests. CI uses Node 22 and downloads Playwright Chromium. Passing local checks do not establish a successful hosted CI run.
 
 ## Not yet completed or validated
 
-- Browser E2E tests and responsive browser QA. Chromium installation was interrupted when work was paused.
 - Docker Compose runtime validation: the local machine has Docker CLI but no Compose command available.
-- GitHub Actions CI and browser test configuration.
+- Hosted GitHub Actions execution and broader browser coverage beyond Chromium.
 - Actual repeated benchmark campaign, generated research figures and evaluated policy results. No benchmark superiority claim is justified.
 - LaTeX compilation: pdflatex was not available on the local PATH.
 - CERN download/conversion validation and complete dataset provenance documentation.

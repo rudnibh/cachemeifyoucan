@@ -12,7 +12,6 @@ import platform
 import random
 import statistics
 import subprocess
-import sys
 import time
 import urllib.error
 import urllib.request
@@ -32,8 +31,8 @@ class API:
         headers = {'Content-Type': 'application/json'}
         if os.getenv('BENCHMARK_KEY'):
             headers['X-Benchmark-Key'] = os.environ['BENCHMARK_KEY']
-        if os.getenv('CACHEMIND_TOKEN'):
-            headers['Authorization'] = 'Bearer ' + os.environ['CACHEMIND_TOKEN']
+        if os.getenv('CACHEMEIFYOUCAN_TOKEN'):
+            headers['Authorization'] = 'Bearer ' + os.environ['CACHEMEIFYOUCAN_TOKEN']
         request = urllib.request.Request(self.url + '/api/' + path, data=json.dumps(data).encode() if data is not None else None, method=method, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=30) as response:

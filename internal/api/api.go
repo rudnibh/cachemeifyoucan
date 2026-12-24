@@ -280,7 +280,7 @@ func (s *Server) benchmark(w http.ResponseWriter, r *http.Request) {
 			python = "python3"
 		}
 		cmd := exec.CommandContext(ctx, python, "-m", "benchmarks.run", "--url", s.BaseURL, "--policies", strings.Join(in.Policies, ","), "--budget", strconv.FormatInt(in.Budget, 10), "--repeats", strconv.Itoa(in.Repeats), "--count", strconv.Itoa(in.Count), "--seed", strconv.Itoa(in.Seed), "--workload", in.Workload, "--mode", in.Mode, "--output", out)
-		cmd.Env = append(os.Environ(), "BENCHMARK_KEY="+id, "CACHEMIND_TOKEN="+s.Token)
+		cmd.Env = append(os.Environ(), "BENCHMARK_KEY="+id, "CACHEMEIFYOUCAN_TOKEN="+s.Token)
 		output, e := cmd.CombinedOutput()
 		record["state"] = "completed"
 		if e != nil {
@@ -327,5 +327,5 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 	snap := s.Engine.Cache.Snapshot()
 	stats := snap["stats"].(cache.Stats)
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-	fmt.Fprintf(w, "# TYPE cachemind_cache_hits_total counter\ncachemind_cache_hits_total %d\n# TYPE cachemind_cache_misses_total counter\ncachemind_cache_misses_total %d\n# TYPE cachemind_cache_bytes gauge\ncachemind_cache_bytes %d\n# TYPE cachemind_active_runs gauge\ncachemind_active_runs %d\n# TYPE cachemind_evictions_total counter\ncachemind_evictions_total %d\n# TYPE cachemind_prediction_seconds_total counter\ncachemind_prediction_seconds_total %f\n", stats.Hits, stats.Misses, snap["used_bytes"], s.Engine.Active(), stats.Evictions, stats.PredictionSeconds)
+	fmt.Fprintf(w, "# TYPE cachemeifyoucan_cache_hits_total counter\ncachemeifyoucan_cache_hits_total %d\n# TYPE cachemeifyoucan_cache_misses_total counter\ncachemeifyoucan_cache_misses_total %d\n# TYPE cachemeifyoucan_cache_bytes gauge\ncachemeifyoucan_cache_bytes %d\n# TYPE cachemeifyoucan_active_runs gauge\ncachemeifyoucan_active_runs %d\n# TYPE cachemeifyoucan_evictions_total counter\ncachemeifyoucan_evictions_total %d\n# TYPE cachemeifyoucan_prediction_seconds_total counter\ncachemeifyoucan_prediction_seconds_total %f\n", stats.Hits, stats.Misses, snap["used_bytes"], s.Engine.Active(), stats.Evictions, stats.PredictionSeconds)
 }

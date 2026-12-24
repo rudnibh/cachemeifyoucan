@@ -15,7 +15,7 @@ A single Go orchestrator validates directed acyclic graphs and traverses request
 Keys include operation identity/version, canonical parameters, ordered dependency fingerprints, and the actual numerical environment and operation source checksum. Source tasks include seeds or explicit dataset hashes. Non-cacheable ancestry makes descendants run-specific. The deterministic registry is a trust boundary: arbitrary uploaded code is not supported.
 
 \section{Policies}
-We compare no cache, FIFO, LRU, LFU, retained recomputation cost, cost per byte, a GreedyDual-Size adaptation, a queued-dependency-reference heuristic, predicted reuse, and CacheMind Adaptive. These are documented adaptations, not exact reproductions of every published formulation. Byte budgets and artifact semantics are shared.
+We compare no cache, FIFO, LRU, LFU, retained recomputation cost, cost per byte, a GreedyDual-Size adaptation, a queued-dependency-reference heuristic, predicted reuse, and Adaptive caching. These are documented adaptations, not exact reproductions of every published formulation. Byte budgets and artifact semantics are shared.
 
 The base utility is
 \begin{equation}

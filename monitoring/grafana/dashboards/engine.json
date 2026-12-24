@@ -1,6 +1,6 @@
 {
   "title": "cachemeifyoucan \u00b7 Engine",
-  "uid": "cachemind",
+  "uid": "cachemeifyoucan",
   "schemaVersion": 40,
   "version": 1,
   "refresh": "5s",
@@ -21,7 +21,7 @@
       },
       "targets": [
         {
-          "expr": "cachemind_cache_hits_total",
+          "expr": "cachemeifyoucan_cache_hits_total",
           "refId": "A"
         }
       ],
@@ -48,7 +48,7 @@
       },
       "targets": [
         {
-          "expr": "cachemind_cache_misses_total",
+          "expr": "cachemeifyoucan_cache_misses_total",
           "refId": "A"
         }
       ],
@@ -75,7 +75,7 @@
       },
       "targets": [
         {
-          "expr": "cachemind_cache_bytes",
+          "expr": "cachemeifyoucan_cache_bytes",
           "refId": "A"
         }
       ],
@@ -102,7 +102,7 @@
       },
       "targets": [
         {
-          "expr": "cachemind_active_runs",
+          "expr": "cachemeifyoucan_active_runs",
           "refId": "A"
         }
       ],
@@ -129,7 +129,7 @@
       },
       "targets": [
         {
-          "expr": "cachemind_evictions_total",
+          "expr": "cachemeifyoucan_evictions_total",
           "refId": "A"
         }
       ],
@@ -156,7 +156,7 @@
       },
       "targets": [
         {
-          "expr": "cachemind_prediction_seconds_total",
+          "expr": "cachemeifyoucan_prediction_seconds_total",
           "refId": "A"
         }
       ],

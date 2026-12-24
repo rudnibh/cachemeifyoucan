@@ -1,5 +1,5 @@
 export async function api<T>(path:string,method='GET',data?:unknown):Promise<T>{
- const token=sessionStorage.getItem('cachemind-token');
+ const token=sessionStorage.getItem('cachemeifyoucan-token');
  const response=await fetch(`/api/${path}`,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:data===undefined?undefined:JSON.stringify(data)});
  if(!response.ok){let message=`HTTP ${response.status}`;try{message=(await response.json()).error||message}catch{/* Preserve HTTP status for non-JSON gateway errors. */}throw new Error(message)}
  return response.json() as Promise<T>;

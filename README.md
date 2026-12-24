@@ -27,7 +27,7 @@ One orchestrator owns each artifact volume. Independent Python workers execute t
 
 ## Quick start
 
-Requirements: Go 1.24+, Python 3.12–3.14, Node 22+, and `uv` (or Docker with Compose v2). Numerical dependencies and frontend packages require a one-time download. The demo subsequently works offline, without GPUs or paid services.
+Requirements: Go 1.24+, Python 3.12–3.14, Node 22 (recommended for browser tests), and `uv` (or Docker with Compose v2). Numerical dependencies and frontend packages require a one-time download. The demo subsequently works offline, without GPUs or paid services.
 
 ```bash
 git clone git@github.com:rudnibh/cachemeifyoucan.git
@@ -71,6 +71,10 @@ curl -H 'Content-Type: application/json' \
 
 The Studio supports templates, parameter editing, full DAG JSON editing, run cancellation, node inspection, and live state polling. Operation code is an allowlisted Python registry. Uploaded Python, shell commands, arbitrary URLs, and pickle deserialization are not accepted.
 
+The console uses a spacious editorial layout, near-white surfaces, and restrained pastel accents, with an optional saved dark theme. Branding, CLI authentication (`CACHEMEIFYOUCAN_TOKEN`), and Prometheus metrics (`cachemeifyoucan_*`) use the project name consistently. After upgrading from the previous branding, re-enter your browser session token and update custom metric queries and CLI environment variables. For an existing PostgreSQL volume, set `POSTGRES_USER` and `POSTGRES_DB` to its existing role and database; changing these defaults does not migrate stored databases.
+
+`make e2e` checks all seven console views, responsive layouts, and saved themes in desktop and mobile Chromium using isolated UI fixtures. Install the browser first with `cd frontend && npx playwright install chromium`. GitHub Actions runs builds, lint, race tests, scientific tests, live integration, and browser checks on pushes and pull requests.
+
 Bundled workflows:
 
 - **ML:** UCI handwritten digits → cleaning → train-only scaling → feature expansion → PCA → logistic regression → held-out evaluation. A changed model parameter preserves reusable preprocessing.
@@ -85,7 +89,7 @@ Each node records operation/version, inputs, normalized parameters, environment 
 
 All use byte budgets and the same artifact semantics. Policy names are adaptations, not claims of exact replication of published algorithms. [Policy specification](docs/policies.md) defines retention scores, tie-breaking, prediction horizon, and caveats.
 
-CacheMind Adaptive starts from:
+Adaptive caching starts from:
 
 \[
 U(i)=\frac{P(\mathrm{reuse})\max(0,T_{\mathrm{compute}}-T_{\mathrm{read}})}{\mathrm{bytes}(i)}.

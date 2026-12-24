@@ -1,6 +1,6 @@
 apiVersion: 1
 providers:
-  - name: CacheMind
+  - name: cachemeifyoucan
     folder: Research
     type: file
     options:
