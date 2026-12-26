@@ -203,6 +203,7 @@ def main():
               'trace': trace, 'trace_sha256': hashlib.sha256(json.dumps(trace, sort_keys=True).encode()).hexdigest(),
               'hardware': {'platform': platform.platform(), 'machine': platform.machine(), 'cpu': platform.processor(), 'logical_cpus': os.cpu_count()},
               'software': provenance, 'environment': env, 'git_commit': git.stdout.strip() or os.getenv('GIT_COMMIT', 'unknown'),
+              'engine_git_commit': os.getenv('CAMPAIGN_ENGINE_COMMIT') if state else None,
               'workers': state['workers'] if state else [], 'rows': rows, 'summary': summarize(rows),
               'methodology': 'Identical trace per policy; randomized policy order; cold starts empty, warm repeats the entire trace; 95% Student-t intervals across independent cache resets. OS page cache is not flushed. No future trace is supplied to the predictor.'}
     path = Path(args.output)

@@ -59,6 +59,8 @@ docker compose --profile monitoring up -d
 
 The default deployment binds its public services to loopback. It is a trusted local research system, not a multi-tenant Internet service. Read [security and deployment limits](docs/security.md) before exposing any service.
 
+API clients: [OpenAPI specification](api/openapi.json), [HTTP contract](docs/api.md), and [operations/recovery guide](docs/operations.md).
+
 ## Execute workflows
 
 ```bash

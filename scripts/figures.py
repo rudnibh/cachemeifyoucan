@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', default='research/results/latest.json')
+    parser.add_argument('--output', default='research/figures')
     args = parser.parse_args()
     source = Path(args.input)
     if not source.exists():
@@ -17,9 +18,11 @@ def main():
     data = json.loads(source.read_text())
     if 'summary' not in data:
         raise SystemExit('Input is not a benchmark result file.')
-    output = Path('research/figures')
+    output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
     rows = [r for r in data['summary'] if r['phase'] in ('cold', 'trace')]
+    if not rows:
+        raise SystemExit('No cold or trace summaries found.')
     for metric, title, unit in [('duration_seconds', 'End-to-end runtime', 's'), ('hit_rate', 'Cache hit rate', 'ratio'), ('cpu_seconds', 'Task CPU time', 's'), ('p95_seconds', 'Tail latency', 's')]:
         if not all(metric in row for row in rows):
             continue

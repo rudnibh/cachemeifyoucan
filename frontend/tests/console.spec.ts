@@ -95,3 +95,12 @@ test('saved results download and require confirmation before removal', async ({p
   await expect(page.getByRole('heading', {name: 'Saved outputs'})).toHaveCount(0);
   expect(removed).toBe(true);
 });
+
+
+test('cache storage failures are visible with a recovery action', async ({page}) => {
+  await page.route('**/api/state', route => route.fulfill({json: {...state, cache: {...state.cache, storage_error: 'disk full'}}}));
+  await page.goto('/');
+  await navigate(page, 'Cache');
+  await expect(page.getByRole('alert')).toContainText('disk full');
+  await expect(page.getByRole('button', {name: 'Apply budget'})).toBeVisible();
+});

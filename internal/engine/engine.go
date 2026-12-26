@@ -506,12 +506,17 @@ func (e *Engine) List() []Run {
 	return out
 }
 func (e *Engine) Get(id string) (Run, bool) {
-	for _, r := range e.List() {
-		if r.ID == id {
-			return r, true
-		}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	r, ok := e.runs[id]
+	if !ok {
+		return Run{}, false
 	}
-	return Run{}, false
+	b, _ := json.Marshal(r)
+	var out Run
+	_ = json.Unmarshal(b, &out)
+	out.Outputs = e.Results.List(id)
+	return out, true
 }
 func (e *Engine) Active() int { e.mu.Lock(); defer e.mu.Unlock(); return len(e.cancel) }
 

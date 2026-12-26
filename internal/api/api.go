@@ -32,12 +32,13 @@ type Server struct {
 	mu                           sync.Mutex
 	// admission holds the reservation check through the entire control operation.
 	// Keep it separate from mu, which protects benchmark lifecycle state.
-	admission    sync.Mutex
-	benchmarkKey string
-	benchCancel  context.CancelFunc
-	benchDone    chan struct{}
-	closed       bool
-	started      time.Time
+	admission         sync.Mutex
+	benchmarkKey      string
+	benchCancel       context.CancelFunc
+	benchDone         chan struct{}
+	benchmarkFallback map[string]json.RawMessage
+	closed            bool
+	started           time.Time
 }
 
 func reply(w http.ResponseWriter, status int, v any) {
@@ -282,6 +283,25 @@ func (s *Server) benchmarks(w http.ResponseWriter, r *http.Request) {
 		failure(w, 500, e)
 		return
 	}
+	s.mu.Lock()
+	seen := map[string]bool{}
+	for i, raw := range records {
+		var record struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(raw, &record) == nil {
+			seen[record.ID] = true
+			if fallback, ok := s.benchmarkFallback[record.ID]; ok {
+				records[i] = fallback
+			}
+		}
+	}
+	for id, raw := range s.benchmarkFallback {
+		if !seen[id] {
+			records = append(records, raw)
+		}
+	}
+	s.mu.Unlock()
 	reply(w, 200, records)
 }
 func (s *Server) benchmark(w http.ResponseWriter, r *http.Request) {
@@ -398,11 +418,30 @@ func (s *Server) benchmark(w http.ResponseWriter, r *http.Request) {
 		if err := s.Engine.Cache.Configure(original["policy"].(string), original["budget_bytes"].(int64)); err != nil {
 			record["state"] = "failed"
 			record["cleanup_error"] = "cache restoration failed: " + err.Error()
+			record["error"] = record["cleanup_error"]
 			log.Printf("benchmark %s cleanup: %v", id, err)
 		}
 		record["finished"] = time.Now().UTC()
-		if err := s.Engine.Repo.Save("benchmark", id, record); err != nil {
-			log.Printf("benchmark %s terminal metadata persistence failed: %v", id, err)
+		var saveErr error
+		for attempt := 0; attempt < 3; attempt++ {
+			saveErr = s.Engine.Repo.Save("benchmark", id, record)
+			if saveErr == nil {
+				break
+			}
+			time.Sleep(time.Duration(attempt+1) * 100 * time.Millisecond)
+		}
+		if saveErr != nil {
+			log.Printf("benchmark %s terminal metadata persistence failed: %v", id, saveErr)
+			record["execution_state"] = record["state"]
+			record["state"] = "failed"
+			record["error"] = "terminal metadata persistence failed: " + saveErr.Error()
+			raw, _ := json.Marshal(record)
+			s.mu.Lock()
+			if s.benchmarkFallback == nil {
+				s.benchmarkFallback = map[string]json.RawMessage{}
+			}
+			s.benchmarkFallback[id] = raw
+			s.mu.Unlock()
 		}
 	}()
 	reply(w, 202, map[string]string{"id": id})

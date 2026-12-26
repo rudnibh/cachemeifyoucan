@@ -116,6 +116,9 @@ func main() {
 	}()
 	listen := env("LISTEN", "127.0.0.1:8080")
 	app := &api.Server{Engine: eng, Pool: pool, Root: root, Token: os.Getenv("API_TOKEN"), Python: env("PYTHON", "python3"), BaseURL: env("API_INTERNAL_URL", "http://127.0.0.1:8080")}
+	if err := app.RecoverBenchmarks(); err != nil {
+		log.Fatal(err)
+	}
 	server := &http.Server{Addr: listen, Handler: app.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		log.Printf("cachemeifyoucan listening on %s", listen)

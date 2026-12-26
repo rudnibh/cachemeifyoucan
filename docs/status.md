@@ -49,10 +49,10 @@ Browser checks used Node 22 and the existing local Chrome executable. The instal
 
 ## Not yet completed or validated
 
-- Docker Compose runtime validation: the local machine has Docker CLI but no Compose command available.
-- Broader browser coverage beyond Chromium.
+- Hosted Docker Compose runtime validation passed in [run 51981586372](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51981586372): actual image build, PostgreSQL, Redis, two workers, ML reuse and API restart. The local daemon is unavailable.
+- Firefox and WebKit verification is enabled in hosted CI; final run status is recorded below when complete.
 - Actual repeated benchmark campaign, generated research figures and evaluated policy results. No benchmark superiority claim is justified.
-- LaTeX compilation: pdflatex was not available on the local PATH.
+- Hosted LaTeX compilation passed in [run 51981586372](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51981586372), with the compiled paper uploaded as a CI artifact.
 - Live CERN source was downloaded and converted successfully (1,000-row subset); see [dataset provenance](datasets.md).
 - Exhaustive metrics and reliability review beyond the release regression suite.
 - Optional S3 adapter and remote-volume deployment support.
@@ -65,4 +65,4 @@ Browser checks used Node 22 and the existing local Chrome executable. The instal
 - Predictor model and decision journal are process-local; cache entries persist, and snapshots are mirrored to PostgreSQL.
 - Task CPU measures scientific child work, not total system CPU including orchestration and process startup.
 - Saved targets have a separate 1 GiB default quota and survive cache clearing. There is no automatic output archival; users remove saved files explicitly. Old runs have no retroactive output recovery. Crash leftovers count against the result quota and require operator inspection before removal.
-- Resource envelopes, policy accounting and persistence failure handling need additional review before production use. Abrupt orchestrator termination can leave stale benchmark records and skip restoration. Terminal benchmark metadata failures are logged but not retried. The standalone CLI requires a dedicated idle instance; server cleanup applies to API-managed campaigns.
+- Resource envelopes, policy accounting and persistence failure handling need additional review before production use. Startup marks unfinished benchmarks interrupted and restores the newest saved original configuration. Terminal benchmark metadata writes are retried; persistent failure is exposed in an in-memory fallback that cannot survive another crash. The standalone CLI requires a dedicated idle instance; server cleanup applies to API-managed campaigns.

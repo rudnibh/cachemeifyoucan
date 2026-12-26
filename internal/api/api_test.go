@@ -8,6 +8,7 @@ import (
 	"cachemeifyoucan/internal/worker"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -419,5 +420,88 @@ func TestBenchmarkCleanupDrainsRunsAndRestoresConfiguration(t *testing.T) {
 				t.Fatalf("late owner admitted: %d", out.Code)
 			}
 		})
+	}
+}
+
+func TestRecoverInterruptedBenchmarks(t *testing.T) {
+	s, _ := reservationServer(t, nil)
+	for _, record := range []map[string]any{
+		{"id": "older", "state": "running", "created": "2026-12-25T00:00:00Z", "original_policy": "fifo", "original_budget_bytes": 200},
+		{"id": "newer", "state": "running", "created": "2026-12-26T00:00:00Z", "original_policy": "lfu", "original_budget_bytes": 300},
+		{"id": "done", "state": "completed", "created": "2026-12-27T00:00:00Z"},
+	} {
+		if err := s.Engine.Repo.Save("benchmark", record["id"].(string), record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.RecoverBenchmarks(); err != nil {
+		t.Fatal(err)
+	}
+	snap := s.Engine.Cache.Snapshot()
+	if snap["policy"] != "lfu" || snap["budget_bytes"] != int64(300) {
+		t.Fatalf("wrong recovered config: %v", snap)
+	}
+	rows, err := s.Engine.Repo.List("benchmark")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range rows {
+		var r map[string]any
+		_ = json.Unmarshal(raw, &r)
+		if r["id"] != "done" && r["state"] != "interrupted" {
+			t.Fatalf("stale benchmark: %v", r)
+		}
+	}
+	if err := s.RecoverBenchmarks(); err != nil {
+		t.Fatal("recovery not idempotent", err)
+	}
+}
+
+func TestTerminalMetadataFailureVisibleInHistory(t *testing.T) {
+	s, h := reservationServer(t, nil)
+	s.Python = filepath.Join(t.TempDir(), "child")
+	if err := os.WriteFile(s.Python, []byte("#!/bin/sh\nexec sleep 30\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	out := httptest.NewRecorder()
+	h.ServeHTTP(out, httptest.NewRequest("POST", "/api/benchmarks", strings.NewReader(benchmarkRequest)))
+	if out.Code != 202 {
+		t.Fatal(out.Body.String())
+	}
+	s.mu.Lock()
+	done := s.benchDone
+	s.mu.Unlock()
+	metadataDir := filepath.Join(s.Root, "metadata")
+	if err := os.Rename(metadataDir, metadataDir+".backup"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(metadataDir, []byte("unavailable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out = httptest.NewRecorder()
+	h.ServeHTTP(out, httptest.NewRequest("POST", "/api/benchmarks/cancel", nil))
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("cleanup hung on failed metadata")
+	}
+	// Restore access to the stale on-disk running record; the API must overlay it.
+	if err := os.Remove(metadataDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(metadataDir+".backup", metadataDir); err != nil {
+		t.Fatal(err)
+	}
+	out = httptest.NewRecorder()
+	h.ServeHTTP(out, httptest.NewRequest("GET", "/api/benchmarks", nil))
+	if out.Code != 200 {
+		t.Fatal(out.Body.String())
+	}
+	var records []map[string]any
+	if err := json.Unmarshal(out.Body.Bytes(), &records); err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0]["state"] != "failed" || records[0]["execution_state"] != "cancelled" || !strings.Contains(fmt.Sprint(records[0]["error"]), "persistence failed") {
+		t.Fatalf("failure hidden: %v", records)
 	}
 }

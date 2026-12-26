@@ -33,7 +33,8 @@ def main():
     data = root/'var'/f'campaign-{time.time_ns()}'
     data.mkdir(parents=True)
     api_port, *worker_ports = [free_port() for _ in range(3)]
-    env = {**os.environ, 'DATA_DIR': str(data), 'LISTEN': f'127.0.0.1:{api_port}',
+    engine_commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+    env = {**os.environ, 'CAMPAIGN_ENGINE_COMMIT': engine_commit, 'DATA_DIR': str(data), 'LISTEN': f'127.0.0.1:{api_port}',
            'WORKERS': ','.join(f'127.0.0.1:{p}' for p in worker_ports), 'API_TOKEN': '',
            'CACHEMEIFYOUCAN_TOKEN': '', 'BENCHMARK_KEY': '', 'DATABASE_URL': '', 'REDIS_URL': '',
            'CACHE_BUDGET_BYTES': '2097152', 'RESULT_BUDGET_BYTES': str(4 << 30),
@@ -41,7 +42,7 @@ def main():
            'REPLAY_BIN': str(root/'bin/replay'), 'OMP_NUM_THREADS': '1',
            'OPENBLAS_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1'}
     processes = []
-    manifest = {'config': vars(args), 'data_directory': str(data), 'started_unix': time.time(), 'completed': []}
+    manifest = {'engine_git_commit': engine_commit, 'config': vars(args), 'data_directory': str(data), 'started_unix': time.time(), 'completed': []}
     def save():
         (output/'campaign.json').write_text(json.dumps(manifest, indent=2)+'\n')
     def stop(_signal, _frame):
