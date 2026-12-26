@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -33,6 +35,8 @@ type Server struct {
 	admission    sync.Mutex
 	benchmarkKey string
 	benchCancel  context.CancelFunc
+	benchDone    chan struct{}
+	closed       bool
 	started      time.Time
 }
 
@@ -115,8 +119,14 @@ func (s *Server) Handler() http.Handler {
 				s.admission.Lock()
 				defer s.admission.Unlock()
 				s.mu.Lock()
-				busy := s.benchmarkKey != "" && r.Header.Get("X-Benchmark-Key") != s.benchmarkKey
+				closed := s.closed
+				key := r.Header.Get("X-Benchmark-Key")
+				busy := key != s.benchmarkKey
 				s.mu.Unlock()
+				if closed {
+					failure(w, 503, fmt.Errorf("server is shutting down"))
+					return
+				}
 				if busy && r.URL.Path != "/api/benchmarks/cancel" {
 					failure(w, 409, fmt.Errorf("isolated benchmark in progress"))
 					return
@@ -312,37 +322,58 @@ func (s *Server) benchmark(w http.ResponseWriter, r *http.Request) {
 	s.benchmarkKey = key
 	ctx, cancel := context.WithCancel(context.Background())
 	s.benchCancel = cancel
+	done := make(chan struct{})
+	s.benchDone = done
 	s.mu.Unlock()
-	record := map[string]any{"id": id, "state": "running", "kind": in.Mode, "config": in, "created": time.Now().UTC()}
+	original := s.Engine.Cache.Snapshot()
+	record := map[string]any{"id": id, "state": "running", "kind": in.Mode, "config": in, "created": time.Now().UTC(), "original_policy": original["policy"], "original_budget_bytes": original["budget_bytes"]}
 	if e := s.Engine.Repo.Save("benchmark", id, record); e != nil {
 		cancel()
 		s.mu.Lock()
 		s.benchmarkKey = ""
 		s.benchCancel = nil
+		close(done)
 		s.mu.Unlock()
 		failure(w, 500, e)
 		return
 	}
 	go func() {
 		defer cancel()
-		defer func() {
-			s.admission.Lock()
-			defer s.admission.Unlock()
-			s.mu.Lock()
-			s.benchmarkKey = ""
-			s.benchCancel = nil
-			s.mu.Unlock()
-		}()
 		out := filepath.Join(s.Root, "benchmark-"+id+".json")
 		python := s.Python
 		if python == "" {
 			python = "python3"
 		}
 		cmd := exec.CommandContext(ctx, python, "-m", "benchmarks.run", "--url", s.BaseURL, "--policies", strings.Join(in.Policies, ","), "--budget", strconv.FormatInt(in.Budget, 10), "--repeats", strconv.Itoa(in.Repeats), "--count", strconv.Itoa(in.Count), "--seed", strconv.Itoa(in.Seed), "--workload", in.Workload, "--mode", in.Mode, "--output", out)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error {
+			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil {
+				if errors.Is(err, syscall.ESRCH) {
+					return os.ErrProcessDone
+				}
+				return err
+			}
+			return nil
+		}
+		cmd.WaitDelay = 5 * time.Second
 		cmd.Env = append(os.Environ(), "BENCHMARK_KEY="+key, "CACHEMEIFYOUCAN_TOKEN="+s.Token)
 		output, e := cmd.CombinedOutput()
+		// The child has exited. Block late owner requests before cancelling and
+		// draining its runs; the reservation began with an idle engine.
+		s.admission.Lock()
+		defer func() {
+			s.mu.Lock()
+			s.benchmarkKey = ""
+			s.benchCancel = nil
+			close(done)
+			s.mu.Unlock()
+			s.admission.Unlock()
+		}()
+		s.Engine.CancelActiveAndWait()
 		record["state"] = "completed"
-		if e != nil {
+		if ctx.Err() != nil {
+			record["state"] = "cancelled"
+		} else if e != nil {
 			record["state"] = "failed"
 			record["error"] = e.Error() + ": " + string(output)
 		} else {
@@ -360,8 +391,15 @@ func (s *Server) benchmark(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		if err := s.Engine.Cache.Configure(original["policy"].(string), original["budget_bytes"].(int64)); err != nil {
+			record["state"] = "failed"
+			record["cleanup_error"] = "cache restoration failed: " + err.Error()
+			log.Printf("benchmark %s cleanup: %v", id, err)
+		}
 		record["finished"] = time.Now().UTC()
-		_ = s.Engine.Repo.Save("benchmark", id, record)
+		if err := s.Engine.Repo.Save("benchmark", id, record); err != nil {
+			log.Printf("benchmark %s terminal metadata persistence failed: %v", id, err)
+		}
 	}()
 	reply(w, 202, map[string]string{"id": id})
 }
@@ -376,10 +414,17 @@ func (s *Server) cancelBenchmark(w http.ResponseWriter, r *http.Request) {
 	reply(w, 202, map[string]string{"status": "cancelling"})
 }
 func (s *Server) Close() {
+	s.admission.Lock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.closed = true
+	done := s.benchDone
 	if s.benchCancel != nil {
 		s.benchCancel()
+	}
+	s.mu.Unlock()
+	s.admission.Unlock()
+	if done != nil {
+		<-done
 	}
 }
 func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {

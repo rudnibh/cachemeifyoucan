@@ -122,9 +122,33 @@ def main():
                 restored = api.call('cache')
                 assert (restored['policy'], restored['budget_bytes']) == (original['policy'], original['budget_bytes'])
                 print('PASS: API-managed real benchmark, private reservation, and configuration restoration')
+                cancelled_benchmark_id = api.call('benchmarks', 'POST', {
+                    'policies': ['lru'], 'budget_bytes': 1 << 20, 'repeats': 2,
+                    'count': 10, 'seed': 42, 'workload': 'repeated', 'mode': 'real',
+                })['id']
+                for _ in range(300):
+                    if any(r['state'] in ('queued', 'running') for r in api.call('runs')):
+                        break
+                    time.sleep(.1)
+                else:
+                    raise AssertionError('benchmark did not submit a run before cancellation')
+                api.call('benchmarks/cancel', 'POST')
+                for _ in range(300):
+                    if not api.call('state')['benchmark_running']:
+                        break
+                    time.sleep(.1)
+                else:
+                    raise AssertionError('cancelled benchmark did not release reservation')
+                stopped = next(b for b in api.call('benchmarks') if b['id'] == cancelled_benchmark_id)
+                assert stopped['state'] == 'cancelled', stopped
+                assert not any(r['state'] in ('queued', 'running') for r in api.call('runs'))
+                restored = api.call('cache')
+                assert (restored['policy'], restored['budget_bytes']) == (original['policy'], original['budget_bytes'])
+                api.call('cache', 'DELETE')
+                print('PASS: benchmark cancellation drains real runs and restores configuration before release')
                 report = {'kind': 'measured-integration-check', 'cold_seconds': cold['duration_seconds'],
                           'warm_seconds': warm['duration_seconds'], 'changed_seconds': changed['duration_seconds'],
-                          'checks': 9, 'environment': cold['provenance']}
+                          'checks': 10, 'environment': cold['provenance']}
                 Path('research/results').mkdir(parents=True, exist_ok=True)
                 Path('research/results/integration.json').write_text(json.dumps(report, indent=2)+'\n')
             except Exception:

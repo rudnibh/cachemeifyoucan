@@ -156,7 +156,7 @@ func TestBenchmarkReservationAndPrivateKey(t *testing.T) {
 	s, h := reservationServer(t, nil)
 	// The child stays alive until cancellation, without running a scientific campaign.
 	s.Python = filepath.Join(t.TempDir(), "benchmark-child")
-	if err := os.WriteFile(s.Python, []byte("#!/bin/sh\nexec sleep 30\n"), 0700); err != nil {
+	if err := os.WriteFile(s.Python, []byte("#!/bin/sh\nsleep 30 &\nwait\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	request := func(method, path, body, key string) *httptest.ResponseRecorder {
@@ -278,5 +278,146 @@ func TestFailedBenchmarkReleasesReservation(t *testing.T) {
 	}
 	if record["state"] != "failed" || record["error"] == nil {
 		t.Fatalf("missing failure: %v", record)
+	}
+}
+
+type drainingWorker struct {
+	started, cancelled, release chan struct{}
+}
+
+func (d *drainingWorker) Environment() (string, error) { return "test-env", nil }
+func (d *drainingWorker) Execute(ctx context.Context, _ dag.Node, _ string, _ []string) (worker.Result, error) {
+	close(d.started)
+	<-ctx.Done()
+	close(d.cancelled)
+	<-d.release
+	return worker.Result{}, ctx.Err()
+}
+
+func TestBenchmarkCleanupDrainsRunsAndRestoresConfiguration(t *testing.T) {
+	for _, mode := range []string{"cancel", "shutdown", "restore-failure"} {
+		t.Run(mode, func(t *testing.T) {
+			shutdown := mode == "shutdown"
+			d := &drainingWorker{make(chan struct{}), make(chan struct{}), make(chan struct{})}
+			s, h := reservationServer(t, d)
+			var release sync.Once
+			t.Cleanup(func() { release.Do(func() { close(d.release) }) })
+			s.Python = filepath.Join(t.TempDir(), "child")
+			if err := os.WriteFile(s.Python, []byte("#!/bin/sh\nsleep 30 &\nwait\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			request := func(method, path, body, key string) *httptest.ResponseRecorder {
+				out := httptest.NewRecorder()
+				r := httptest.NewRequest(method, path, strings.NewReader(body))
+				r.Header.Set("X-Benchmark-Key", key)
+				h.ServeHTTP(out, r)
+				return out
+			}
+			if out := request("POST", "/api/benchmarks", benchmarkRequest, ""); out.Code != 202 {
+				t.Fatal(out.Body.String())
+			}
+			s.mu.Lock()
+			key, done := s.benchmarkKey, s.benchDone
+			s.mu.Unlock()
+			if out := request("PUT", "/api/cache", `{"policy":"fifo","budget_bytes":200}`, key); out.Code != 200 {
+				t.Fatal(out.Body.String())
+			}
+			// Use a validated single-node scientific workflow.
+			b, err := os.ReadFile("../../workflows/numerical.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var w dag.Workflow
+			if err := json.Unmarshal(b, &w); err != nil {
+				t.Fatal(err)
+			}
+			w.Nodes = w.Nodes[2:3]
+			w.Targets = []string{w.Nodes[0].ID}
+			b, err = json.Marshal(w)
+			if err != nil {
+				t.Fatal(err)
+			}
+			workflow := string(b)
+			out := request("POST", "/api/runs", workflow, key)
+			if out.Code != 202 {
+				t.Fatal(out.Body.String())
+			}
+			select {
+			case <-d.started:
+			case <-time.After(5 * time.Second):
+				t.Fatal("worker did not start")
+			}
+			if mode == "restore-failure" {
+				index := filepath.Join(s.Engine.Cache.Root, "index.json")
+				if err := os.Rename(index, index+".backup"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(index, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			closed := make(chan struct{})
+			if shutdown {
+				go func() { s.Close(); close(closed) }()
+			} else if out := request("POST", "/api/benchmarks/cancel", "", ""); out.Code != 202 {
+				t.Fatal(out.Body.String())
+			}
+			select {
+			case <-d.cancelled:
+			case <-time.After(5 * time.Second):
+				t.Fatal("worker not cancelled")
+			}
+			select {
+			case <-done:
+				t.Fatal("reservation released before worker stopped")
+			default:
+			}
+			if snap := s.Engine.Cache.Snapshot(); snap["policy"] != "fifo" {
+				t.Fatal("configuration restored during execution")
+			}
+			if shutdown {
+				select {
+				case <-closed:
+					t.Fatal("Close returned before cleanup")
+				default:
+				}
+			}
+			release.Do(func() { close(d.release) })
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("cleanup did not finish")
+			}
+			if shutdown {
+				<-closed
+			}
+			if s.Engine.Active() != 0 {
+				t.Fatal("active runs survived cleanup")
+			}
+			if snap := s.Engine.Cache.Snapshot(); snap["policy"] != "lru" || snap["budget_bytes"] != int64(100) {
+				t.Fatalf("not restored: %v", snap)
+			}
+			rows, err := s.Engine.Repo.List("benchmark")
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("record: %v %v", rows, err)
+			}
+			var record map[string]any
+			if err := json.Unmarshal(rows[0], &record); err != nil {
+				t.Fatal(err)
+			}
+			want := "cancelled"
+			if mode == "restore-failure" {
+				want = "failed"
+				if record["cleanup_error"] == nil {
+					t.Fatalf("missing cleanup error: %v", record)
+				}
+			}
+			if record["state"] != want {
+				t.Fatalf("wrong terminal state: %v", record)
+			}
+			if out := request("PUT", "/api/cache", `{"policy":"fifo","budget_bytes":200}`, key); out.Code != 409 && out.Code != 503 {
+				t.Fatalf("late owner admitted: %d", out.Code)
+			}
+		})
 	}
 }

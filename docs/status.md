@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-26. Work resumed with benchmark admission and isolation hardening.
+Last updated: 2026-12-26. Work resumed with benchmark admission, isolation and cancellation cleanup hardening.
 
 This is an experimental research system. Implemented does not mean production validated. The full original scope is not complete.
 
@@ -14,7 +14,7 @@ This is an experimental research system. Implemented does not mean production va
 - gRPC/Protobuf Python workers with child-process execution and Arrow/Parquet output.
 - Real digits ML, numerical and deterministic synthetic particle workflows.
 - Standalone real benchmark CLI and explicitly labeled Go trace replay using the same policy package.
-- Atomic API admission for benchmark reservations, run submissions and cache changes; private benchmark ownership keys; artifact-read isolation during API-managed campaigns.
+- Atomic API admission for benchmark reservations, run submissions and cache changes; private benchmark ownership keys; artifact-read isolation during API-managed campaigns. Server-owned cleanup drains runs and restores policy/budget before release, including cancellation and graceful shutdown.
 - React dashboard: Overview, DAG Studio, comparison, cache explorer, benchmark lab, infrastructure and research.
 - Restrained light/pastel interface with grouped navigation, direct starter workflows, responsive layouts, and an optional saved dark theme; consistent cachemeifyoucan branding.
 - GitHub Actions workflow for build, lint, race/scientific tests, live integration, and desktop/mobile browser checks.
@@ -34,6 +34,7 @@ This is an experimental research system. Implemented does not mean production va
 - Hosted CI also passed for importer commit `193e0f5` ([run 51589370320](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51589370320)) and checkpoint `828f5e7` ([run 51589577263](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51589577263)).
 - Go race suite and `go vet ./...` pass after admission changes. New API tests cover overlapping submissions/reservations/cache changes, private-key isolation, artifact access, cancellation release and child-start failure release.
 - The rebuilt server passes the expanded live integration suite, including a small API-managed real benchmark, private reservation use by the Python runner, and restoration of the previous policy/budget. This is a correctness check, not a comparative research campaign. Ruff passes for the updated integration script.
+- Benchmark cleanup tests cover delayed worker termination, graceful shutdown, expired owner requests, subprocess groups and restoration failure reporting. Expanded live integration verifies cancellation of an API-managed campaign while a real worker run is active, zero remaining active runs, restored configuration and released admission.
 - Real-worker cancellation now passes; the full live integration suite exits successfully and writes its report.
 - `make lint` passes, including Ruff with numerical thread limits still configured before scientific imports.
 - Six Playwright checks pass across desktop and mobile Chromium: all seven views, graph rendering, responsive widths, theme persistence, result downloads, and confirmation before deletion. Overview and Studio screenshots were visually reviewed. Tests use isolated UI fixtures; scientific results are verified separately by live integration.
@@ -61,4 +62,4 @@ Browser checks used Node 22 and the existing local Chrome executable. The instal
 - Predictor model and decision journal are process-local; cache entries persist, and snapshots are mirrored to PostgreSQL.
 - Task CPU measures scientific child work, not total system CPU including orchestration and process startup.
 - Saved targets have a separate 1 GiB default quota and survive cache clearing. There is no automatic output archival; users remove saved files explicitly. Old runs have no retroactive output recovery. Crash leftovers count against the result quota and require operator inspection before removal.
-- Resource envelopes, policy accounting and persistence failure handling need additional review before production use. Benchmark cancellation can still leave submitted runs active or skip configuration restoration; the standalone CLI requires a dedicated idle instance.
+- Resource envelopes, policy accounting and persistence failure handling need additional review before production use. Abrupt orchestrator termination can leave stale benchmark records and skip restoration. Terminal benchmark metadata failures are logged but not retried. The standalone CLI requires a dedicated idle instance; server cleanup applies to API-managed campaigns.

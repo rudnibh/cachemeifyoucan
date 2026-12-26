@@ -509,4 +509,15 @@ func (e *Engine) Get(id string) (Run, bool) {
 	return Run{}, false
 }
 func (e *Engine) Active() int { e.mu.Lock(); defer e.mu.Unlock(); return len(e.cancel) }
-func (e *Engine) Shutdown()   { e.mu.Lock(); e.stopped = true; e.stop(); e.mu.Unlock(); e.wg.Wait() }
+
+// CancelActiveAndWait drains execution without stopping the engine. The caller
+// must prevent new submissions until this returns (for example, API admission).
+func (e *Engine) CancelActiveAndWait() {
+	e.mu.Lock()
+	for _, cancel := range e.cancel {
+		cancel()
+	}
+	e.mu.Unlock()
+	e.wg.Wait()
+}
+func (e *Engine) Shutdown() { e.mu.Lock(); e.stopped = true; e.stop(); e.mu.Unlock(); e.wg.Wait() }
