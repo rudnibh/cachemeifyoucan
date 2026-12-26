@@ -4,7 +4,9 @@ There is no published benchmark campaign yet. Integration tests demonstrate corr
 
 ## Real trials
 
-Use a dedicated instance and data directory, with no interactive users or competing campaigns. The runner changes the cache policy/budget and clears cache contents. It restores the previous configuration on exit, not the previous artifacts. The standalone CLI does not reserve the instance; API-managed benchmark reservation still needs concurrency/recovery review.
+Use a dedicated instance and data directory, with no interactive users or competing campaigns. The runner changes the cache policy/budget and clears cache contents. On normal exit, its cleanup restores the previous configuration, not the previous artifacts. The standalone CLI does not reserve the instance.
+
+API-managed benchmarks atomically reserve an idle instance against run submissions and cache changes. A private child-process key is separate from the public benchmark ID. Ordinary artifact downloads are blocked during a reservation because they update cache recency, predictor state and statistics; snapshots, retained-output downloads and cancellation remain available. Control requests are serialized through admission, while scientific runs still execute concurrently after submission. Forced child termination can bypass configuration restoration and leave submitted runs active; cancellation/recovery cleanup and terminal-record persistence errors still need review.
 
 ```bash
 .venv/bin/python -m benchmarks.run --mode real \

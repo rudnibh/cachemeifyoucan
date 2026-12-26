@@ -28,9 +28,12 @@ type Server struct {
 	Pool                         *worker.Pool
 	Root, Token, Python, BaseURL string
 	mu                           sync.Mutex
-	benchmarkKey                 string
-	benchCancel                  context.CancelFunc
-	started                      time.Time
+	// admission holds the reservation check through the entire control operation.
+	// Keep it separate from mu, which protects benchmark lifecycle state.
+	admission    sync.Mutex
+	benchmarkKey string
+	benchCancel  context.CancelFunc
+	started      time.Time
 }
 
 func reply(w http.ResponseWriter, status int, v any) {
@@ -106,6 +109,11 @@ func (s *Server) Handler() http.Handler {
 					failure(w, 403, fmt.Errorf("cross-origin mutation rejected"))
 					return
 				}
+			}
+			// Artifact reads update cache recency, predictor state and counters too.
+			if r.Method != "GET" || strings.HasPrefix(r.URL.Path, "/api/artifacts/") {
+				s.admission.Lock()
+				defer s.admission.Unlock()
 				s.mu.Lock()
 				busy := s.benchmarkKey != "" && r.Header.Get("X-Benchmark-Key") != s.benchmarkKey
 				s.mu.Unlock()
@@ -299,7 +307,9 @@ func (s *Server) benchmark(w http.ResponseWriter, r *http.Request) {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	id := hex.EncodeToString(b)
-	s.benchmarkKey = id
+	_, _ = rand.Read(b)
+	key := hex.EncodeToString(b)
+	s.benchmarkKey = key
 	ctx, cancel := context.WithCancel(context.Background())
 	s.benchCancel = cancel
 	s.mu.Unlock()
@@ -308,20 +318,28 @@ func (s *Server) benchmark(w http.ResponseWriter, r *http.Request) {
 		cancel()
 		s.mu.Lock()
 		s.benchmarkKey = ""
+		s.benchCancel = nil
 		s.mu.Unlock()
 		failure(w, 500, e)
 		return
 	}
 	go func() {
 		defer cancel()
-		defer func() { s.mu.Lock(); s.benchmarkKey = ""; s.mu.Unlock() }()
+		defer func() {
+			s.admission.Lock()
+			defer s.admission.Unlock()
+			s.mu.Lock()
+			s.benchmarkKey = ""
+			s.benchCancel = nil
+			s.mu.Unlock()
+		}()
 		out := filepath.Join(s.Root, "benchmark-"+id+".json")
 		python := s.Python
 		if python == "" {
 			python = "python3"
 		}
 		cmd := exec.CommandContext(ctx, python, "-m", "benchmarks.run", "--url", s.BaseURL, "--policies", strings.Join(in.Policies, ","), "--budget", strconv.FormatInt(in.Budget, 10), "--repeats", strconv.Itoa(in.Repeats), "--count", strconv.Itoa(in.Count), "--seed", strconv.Itoa(in.Seed), "--workload", in.Workload, "--mode", in.Mode, "--output", out)
-		cmd.Env = append(os.Environ(), "BENCHMARK_KEY="+id, "CACHEMEIFYOUCAN_TOKEN="+s.Token)
+		cmd.Env = append(os.Environ(), "BENCHMARK_KEY="+key, "CACHEMEIFYOUCAN_TOKEN="+s.Token)
 		output, e := cmd.CombinedOutput()
 		record["state"] = "completed"
 		if e != nil {

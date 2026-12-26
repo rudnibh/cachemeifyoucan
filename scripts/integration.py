@@ -104,9 +104,27 @@ def main():
                 assert cancelled['state'] == 'cancelled', cancelled
                 assert not any(t['state'] in ('running', 'pending', 'failed') for t in cancelled['tasks'].values()), cancelled
                 print('PASS: task cancellation')
+                original = api.call('cache')
+                benchmark_id = api.call('benchmarks', 'POST', {
+                    'policies': ['lru'], 'budget_bytes': 1 << 20, 'repeats': 2,
+                    'count': 2, 'seed': 42, 'workload': 'large-cheap', 'mode': 'real',
+                })['id']
+                for _ in range(1200):
+                    benchmark = next(b for b in api.call('benchmarks') if b['id'] == benchmark_id)
+                    if benchmark['state'] != 'running' and not api.call('state')['benchmark_running']:
+                        break
+                    time.sleep(.1)
+                else:
+                    raise AssertionError('API-managed benchmark did not finish')
+                assert benchmark['state'] == 'completed', benchmark
+                assert benchmark['result']['kind'] == 'measured', benchmark
+                assert len(benchmark['result']['rows']) == 4, benchmark
+                restored = api.call('cache')
+                assert (restored['policy'], restored['budget_bytes']) == (original['policy'], original['budget_bytes'])
+                print('PASS: API-managed real benchmark, private reservation, and configuration restoration')
                 report = {'kind': 'measured-integration-check', 'cold_seconds': cold['duration_seconds'],
                           'warm_seconds': warm['duration_seconds'], 'changed_seconds': changed['duration_seconds'],
-                          'checks': 8, 'environment': cold['provenance']}
+                          'checks': 9, 'environment': cold['provenance']}
                 Path('research/results').mkdir(parents=True, exist_ok=True)
                 Path('research/results/integration.json').write_text(json.dumps(report, indent=2)+'\n')
             except Exception:

@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-24. Work paused at the user's request after the UI, retained-output, documentation and importer-hardening milestones.
+Last updated: 2026-12-26. Work resumed with benchmark admission and isolation hardening.
 
 This is an experimental research system. Implemented does not mean production validated. The full original scope is not complete.
 
@@ -14,6 +14,7 @@ This is an experimental research system. Implemented does not mean production va
 - gRPC/Protobuf Python workers with child-process execution and Arrow/Parquet output.
 - Real digits ML, numerical and deterministic synthetic particle workflows.
 - Standalone real benchmark CLI and explicitly labeled Go trace replay using the same policy package.
+- Atomic API admission for benchmark reservations, run submissions and cache changes; private benchmark ownership keys; artifact-read isolation during API-managed campaigns.
 - React dashboard: Overview, DAG Studio, comparison, cache explorer, benchmark lab, infrastructure and research.
 - Restrained light/pastel interface with grouped navigation, direct starter workflows, responsive layouts, and an optional saved dark theme; consistent cachemeifyoucan branding.
 - GitHub Actions workflow for build, lint, race/scientific tests, live integration, and desktop/mobile browser checks.
@@ -30,6 +31,9 @@ This is an experimental research system. Implemented does not mean production va
 - Live integration passed cold/warm execution, changed-model reuse, corrupt-artifact recomputation, simultaneous workflow deduplication, cached/uncached numerical output equivalence, and numerical/particle workflows.
 - GitHub pushes use the user's SSH remote.
 - Hosted [GitHub Actions run 51578005639](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51578005639) passed for commit `829bc0d`, including live integration and browser checks.
+- Hosted CI also passed for importer commit `193e0f5` ([run 51589370320](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51589370320)) and checkpoint `828f5e7` ([run 51589577263](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51589577263)).
+- Go race suite and `go vet ./...` pass after admission changes. New API tests cover overlapping submissions/reservations/cache changes, private-key isolation, artifact access, cancellation release and child-start failure release.
+- The rebuilt server passes the expanded live integration suite, including a small API-managed real benchmark, private reservation use by the Python runner, and restoration of the previous policy/budget. This is a correctness check, not a comparative research campaign. Ruff passes for the updated integration script.
 - Real-worker cancellation now passes; the full live integration suite exits successfully and writes its report.
 - `make lint` passes, including Ruff with numerical thread limits still configured before scientific imports.
 - Six Playwright checks pass across desktop and mobile Chromium: all seven views, graph rendering, responsive widths, theme persistence, result downloads, and confirmation before deletion. Overview and Studio screenshots were visually reviewed. Tests use isolated UI fixtures; scientific results are verified separately by live integration.
@@ -57,4 +61,4 @@ Browser checks used Node 22 and the existing local Chrome executable. The instal
 - Predictor model and decision journal are process-local; cache entries persist, and snapshots are mirrored to PostgreSQL.
 - Task CPU measures scientific child work, not total system CPU including orchestration and process startup.
 - Saved targets have a separate 1 GiB default quota and survive cache clearing. There is no automatic output archival; users remove saved files explicitly. Old runs have no retroactive output recovery. Crash leftovers count against the result quota and require operator inspection before removal.
-- Resource envelopes, benchmark isolation, policy accounting and persistence failure handling need additional review before production use.
+- Resource envelopes, policy accounting and persistence failure handling need additional review before production use. Benchmark cancellation can still leave submitted runs active or skip configuration restoration; the standalone CLI requires a dedicated idle instance.
