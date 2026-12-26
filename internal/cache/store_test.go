@@ -126,3 +126,81 @@ func TestPredictionUsesMatureLabels(t *testing.T) {
 		t.Fatal("mature positive label not trained")
 	}
 }
+
+func TestFailedPublicationPreservesObjectsAndRequiresRecovery(t *testing.T) {
+	for _, action := range []string{"put", "clear", "configure", "get"} {
+		t.Run(action, func(t *testing.T) {
+			root := t.TempDir()
+			s, err := Open(root, 5, "lru")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.Put(Entry{Key: "old", ComputeSeconds: 1}, []byte("hello")); err != nil {
+				t.Fatal(err)
+			}
+			_, old, _ := s.Get("old")
+			index := filepath.Join(root, "index.json")
+			if err = os.Rename(index, index+".backup"); err != nil {
+				t.Fatal(err)
+			}
+			if err = os.Mkdir(index, 0700); err != nil {
+				t.Fatal(err)
+			}
+			switch action {
+			case "put":
+				err = s.Put(Entry{Key: "new", ComputeSeconds: 1}, []byte("world"))
+			case "clear":
+				err = s.Clear()
+			case "configure":
+				err = s.Configure("none", 0)
+			case "get":
+				if _, _, ok := s.Get("old"); ok {
+					t.Fatal("read hid failed index persistence")
+				}
+				err = s.storageErr
+			}
+			if err == nil || s.Snapshot()["storage_error"] == "" {
+				t.Fatal("storage failure not reported")
+			}
+			if _, err = os.Stat(filepath.Join(root, "objects", old.Checksum)); err != nil {
+				t.Fatal("old published object was deleted", err)
+			}
+			if err = s.Put(Entry{Key: "other"}, []byte("x")); err == nil {
+				t.Fatal("write accepted while faulted")
+			}
+			if err = os.Remove(index); err != nil {
+				t.Fatal(err)
+			}
+			if err = os.Rename(index+".backup", index); err != nil {
+				t.Fatal(err)
+			}
+			// Restart must recover the old published index and collect orphan writes.
+			restarted, err := Open(root, 5, "lru")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, ok := restarted.Get("old"); !ok {
+				t.Fatal("published object lost after restart")
+			}
+			if err = restarted.Clear(); err != nil {
+				t.Fatal(err)
+			}
+			objects, _ := os.ReadDir(filepath.Join(root, "objects"))
+			if len(objects) != 0 {
+				t.Fatal("orphan objects survived clear")
+			}
+		})
+	}
+}
+
+func TestRejectMalformedIndex(t *testing.T) {
+	for _, data := range []string{`null`, `{"x":null}`, `{"x":{"key":"x","checksum":"../../outside","size":1}}`} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "index.json"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Open(root, 100, "lru"); err == nil {
+			t.Fatalf("accepted invalid index: %s", data)
+		}
+	}
+}

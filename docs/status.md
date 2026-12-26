@@ -22,11 +22,14 @@ This is an experimental research system. Implemented does not mean production va
 - Native Makefile commands, Compose/Docker configuration, Prometheus/Grafana configuration.
 - CERN import script, scientific figure generator, LaTeX research draft, README, contribution guide, MIT license and citation metadata.
 
+- Hash-locked Python dependencies enforced in setup, Docker and CI; clean Python 3.12 test environment installed successfully.
+- Cache storage failures are exposed, failed publication preserves previously indexed objects, and orphan collection follows successful index publication. Scratch reservations prevent concurrent run copies from exceeding their separate budget.
+
 ## Verified
 
 - `make build`: Go binaries, TypeScript checking and Vite production build passed.
 - `make test`: Go race tests passed, including DAG, cache policies, budget enforcement, corruption, concurrent insertion, engine reuse/dedup, retry/cancellation with a test worker, restart records and API validation/authentication.
-- Python suite: 14 passed, including byte-for-byte deterministic ML outputs, numerical and particle operations, plus 11 importer cases for offline conversion/worker consumption, malformed sources, bounds, checksums, download provenance, failure cleanup and concurrent imports. ROOT-reader checks required execution outside the local sandbox.
+- Clean hash-locked Python 3.12 suite: 14 passed, including byte-for-byte deterministic ML outputs, numerical and particle operations, plus 11 importer cases for offline conversion/worker consumption, malformed sources, bounds, checksums, download provenance, failure cleanup and concurrent imports. ROOT-reader checks required execution outside the local sandbox.
 - `go vet ./...` and Go formatting checks passed.
 - Live integration passed cold/warm execution, changed-model reuse, corrupt-artifact recomputation, simultaneous workflow deduplication, cached/uncached numerical output equivalence, and numerical/particle workflows.
 - GitHub pushes use the user's SSH remote.
@@ -50,14 +53,14 @@ Browser checks used Node 22 and the existing local Chrome executable. The instal
 - Broader browser coverage beyond Chromium.
 - Actual repeated benchmark campaign, generated research figures and evaluated policy results. No benchmark superiority claim is justified.
 - LaTeX compilation: pdflatex was not available on the local PATH.
-- Live CERN download validation. [Dataset provenance](datasets.md), offline conversion and importer failure paths are covered; a controlled download response does not validate availability of the external source.
-- Full dependency lock coverage for Python transitives, hardened storage/scratch quotas, exhaustive metrics and reliability review.
+- Live CERN source was downloaded and converted successfully (1,000-row subset); see [dataset provenance](datasets.md).
+- Exhaustive metrics and reliability review beyond the release regression suite.
 - Optional S3 adapter and remote-volume deployment support.
 
 ## Architectural limits
 
 - Exactly one orchestrator owns a local artifact volume. Workers share a filesystem; private-network gRPC uses plaintext.
-- Cache byte budgets exclude active-run scratch, metadata, process memory and experiment history.
+- Cache byte budgets exclude metadata, process memory and experiment history. Run scratch has its own 2 GiB default quota; startup leftovers count toward it. Worker staging is bounded to 128 MiB per output, not by the run-scratch quota.
 - Interrupted runs require explicit resubmission, which reuses verified cached stages.
 - Predictor model and decision journal are process-local; cache entries persist, and snapshots are mirrored to PostgreSQL.
 - Task CPU measures scientific child work, not total system CPU including orchestration and process startup.

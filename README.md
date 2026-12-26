@@ -27,7 +27,7 @@ One orchestrator owns each artifact volume. Independent Python workers execute t
 
 ## Quick start
 
-Requirements: Go 1.24+, Python 3.12–3.14, Node 22 (recommended for browser tests), and `uv` (or Docker with Compose v2). Numerical dependencies and frontend packages require a one-time download. The demo subsequently works offline, without GPUs or paid services.
+Requirements: Go 1.24+, Python 3.12–3.14, Node 22 (recommended for browser tests), and `uv` (or Docker with Compose v2). Python direct and transitive dependencies are hash-locked in `workers/requirements.lock`; setup, Docker and CI enforce this lock. Regenerate intentionally with `uv pip compile workers/requirements.txt --python-version 3.12 --generate-hashes --output-file workers/requirements.lock`. Numerical dependencies and frontend packages require a one-time download. The demo subsequently works offline, without GPUs or paid services.
 
 ```bash
 git clone git@github.com:rudnibh/cachemeifyoucan.git
@@ -44,7 +44,7 @@ make test             # Go race tests and Python scientific tests
 make benchmark-quick  # real measured policy comparison
 make benchmark-full   # all policies, multiple byte budgets, repeated trials
 make figures          # plots generated only from existing benchmark results
-make paper            # LaTeX draft; requires pdflatex
+make paper            # LaTeX paper; requires pdflatex
 ```
 
 Docker deployment:
@@ -76,6 +76,8 @@ The console uses a spacious editorial layout, near-white surfaces, and restraine
 `make e2e` checks all seven console views, responsive layouts, and saved themes in desktop and mobile Chromium using isolated UI fixtures. Install the browser first with `cd frontend && npx playwright install chromium`. GitHub Actions runs builds, lint, race tests, scientific tests, live integration, and browser checks on pushes and pull requests.
 
 Completed workflow targets are retained separately from the reusable cache, including with policy `none`. Open a run in Workflows and use **Saved outputs** to download verified Parquet files or remove them with confirmation. The run history stays intact. API equivalents are `GET /api/runs/{id}/outputs/{node}` and `DELETE /api/runs/{id}/outputs`.
+
+`SCRATCH_BUDGET_BYTES` defaults to 2 GiB and bounds run-owned intermediate copies across concurrent runs. Crash leftovers count toward it; worker staging separately limits each output to 128 MiB. Cache index publication precedes object reclamation. Storage failures appear in Cache Explorer and health checks; repair storage and reapply the configuration before resuming.
 
 `RESULT_BUDGET_BYTES` defaults to 1 GiB and is separate from `CACHE_BUDGET_BYTES`. New runs fail explicitly if their outputs do not fit; existing results are never automatically evicted. Result bytes count against this quota, including incomplete files left by a crash; metadata and active scratch do not. Older runs created before retention was added have no saved outputs and must be resubmitted. See [storage and deployment limits](docs/security.md).
 
@@ -112,6 +114,8 @@ The implementation adds write cost, storage pressure and known queued references
 ```
 
 Real benchmarks execute scientific operations. The Go trace simulator reuses the policy implementations but uses **synthetic costs**, explicitly labeled simulation. Each comparison uses identical seeded traces; policy order is randomized between trials. Cold and warm traces are separate. JSON/CSV include raw trials, configuration, trace checksum, software and hardware metadata, worker environments, seed, and Git revision.
+
+For an isolated two-worker campaign that leaves your development services untouched, run `.venv/bin/python scripts/campaign.py`. It runs every policy and workload at two capacities with three repeats, then separately labeled simulations. Raw files and service logs go to `research/results/release/`.
 
 Measured wall time, task CPU, estimated avoided task time, and no-cache-relative savings are distinct. Confidence intervals are calculated from repeated trials. Adaptive caching is **not assumed to outperform** simpler policies. See [methodology](docs/methodology.md).
 

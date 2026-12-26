@@ -3,7 +3,7 @@ PYTHON := .venv/bin/python
 .PHONY: setup build dev demo test integration lint e2e benchmark-quick benchmark-full figures paper clean
 setup:
 	uv venv --python python3 .venv
-	uv pip install --python $(PYTHON) -r workers/requirements.txt
+	uv pip sync --require-hashes --python $(PYTHON) workers/requirements.lock
 	go mod download
 	npm --prefix frontend ci
 	$(MAKE) build

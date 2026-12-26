@@ -2,11 +2,13 @@ package cache
 
 import (
 	"cachemeifyoucan/internal/dag"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -19,26 +21,28 @@ type Decision struct {
 	Utility float64   `json:"utility"`
 }
 type Stats struct {
-	Hits              int64   `json:"hits"`
-	Misses            int64   `json:"misses"`
-	HitBytes          int64   `json:"hit_bytes"`
-	Evictions         int64   `json:"evictions"`
-	Corruptions       int64   `json:"corruptions"`
-	ReadSeconds       float64 `json:"read_seconds"`
-	WriteSeconds      float64 `json:"write_seconds"`
-	PredictionSeconds float64 `json:"prediction_seconds"`
+	Hits                int64   `json:"hits"`
+	Misses              int64   `json:"misses"`
+	HitBytes            int64   `json:"hit_bytes"`
+	Evictions           int64   `json:"evictions"`
+	Corruptions         int64   `json:"corruptions"`
+	ReadSeconds         float64 `json:"read_seconds"`
+	WriteSeconds        float64 `json:"write_seconds"`
+	PredictionSeconds   float64 `json:"prediction_seconds"`
+	PersistenceFailures int64   `json:"persistence_failures"`
 }
 type Store struct {
-	mu        sync.Mutex
-	Root      string
-	Budget    int64
-	Entries   map[string]*Entry
-	Policy    Policy
-	Decisions []Decision
-	Stats     Stats
-	model     Predictor
-	queued    map[string]int
-	inflation float64
+	mu         sync.Mutex
+	Root       string
+	Budget     int64
+	Entries    map[string]*Entry
+	Policy     Policy
+	Decisions  []Decision
+	Stats      Stats
+	model      Predictor
+	queued     map[string]int
+	inflation  float64
+	storageErr error
 }
 
 func Open(root string, budget int64, name string) (*Store, error) {
@@ -57,6 +61,19 @@ func Open(root string, budget int64, name string) (*Store, error) {
 		}
 	} else if !os.IsNotExist(e) {
 		return nil, e
+	}
+	if s.Entries == nil {
+		return nil, fmt.Errorf("cache index must be an object")
+	}
+	sizes := map[string]int64{}
+	for key, entry := range s.Entries {
+		if entry == nil || entry.Key != key || entry.Size < 0 || !validChecksum(entry.Checksum) {
+			return nil, fmt.Errorf("invalid cache index entry %q", key)
+		}
+		if size, exists := sizes[entry.Checksum]; exists && size != entry.Size {
+			return nil, fmt.Errorf("inconsistent cache object size")
+		}
+		sizes[entry.Checksum] = entry.Size
 	}
 	s.enforce()
 	return s, s.persist()
@@ -114,15 +131,51 @@ func Atomic(path string, b []byte) error {
 }
 func (s *Store) persist() error {
 	b, e := json.Marshal(s.Entries)
-	if e != nil {
-		return e
+	if e == nil {
+		e = Atomic(filepath.Join(s.Root, "index.json"), b)
 	}
-	return Atomic(filepath.Join(s.Root, "index.json"), b)
+	// Only reclaim objects after publishing the index that no longer references
+	// them. A failed publication leaves the previous index's objects intact.
+	if e == nil {
+		e = s.collectObjects()
+	}
+	s.storageErr = e
+	if e != nil {
+		s.Stats.PersistenceFailures++
+	}
+	return e
+}
+func validChecksum(value string) bool {
+	_, err := hex.DecodeString(value)
+	return len(value) == 64 && err == nil
+}
+func (s *Store) collectObjects() error {
+	keep := map[string]bool{}
+	for _, entry := range s.Entries {
+		keep[entry.Checksum] = true
+	}
+	objects, err := os.ReadDir(filepath.Join(s.Root, "objects"))
+	if err != nil {
+		return err
+	}
+	for _, object := range objects {
+		name := object.Name()
+		if !keep[name] && (validChecksum(name) || strings.HasPrefix(name, ".write-")) {
+			if err := os.Remove(filepath.Join(s.Root, "objects", name)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 func (s *Store) Get(key string) ([]byte, Entry, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	start := time.Now()
+	if s.storageErr != nil {
+		s.Stats.Misses++
+		return nil, Entry{}, false
+	}
 	e, ok := s.Entries[key]
 	if !ok || s.Policy.Name() == "none" {
 		s.Stats.Misses++
@@ -145,15 +198,21 @@ func (s *Store) Get(key string) ([]byte, Entry, bool) {
 	e.Frequency++
 	e.ReadSeconds = .8*e.ReadSeconds + .2*elapsed
 	e.Priority = s.inflation + e.ComputeSeconds/float64(max(1, e.Size))
+	s.record(key, "retained", "verified cache hit", e.Utility)
+	if err := s.persist(); err != nil {
+		s.Stats.Misses++
+		return nil, Entry{}, false
+	}
 	s.Stats.Hits++
 	s.Stats.HitBytes += e.Size
-	s.record(key, "retained", "verified cache hit", e.Utility)
-	_ = s.persist()
 	return b, *e, true
 }
 func (s *Store) Put(e Entry, b []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.storageErr != nil {
+		return fmt.Errorf("cache storage unavailable: %w", s.storageErr)
+	}
 	if _, ok := s.Entries[e.Key]; ok {
 		return nil
 	}
@@ -203,14 +262,7 @@ func (s *Store) Put(e Entry, b []byte) error {
 	return s.persist()
 }
 func (s *Store) remove(key string) {
-	e := s.Entries[key]
 	delete(s.Entries, key)
-	for _, other := range s.Entries {
-		if other.Checksum == e.Checksum {
-			return
-		}
-	}
-	_ = os.Remove(filepath.Join(s.Root, "objects", e.Checksum))
 }
 func (s *Store) enforce() {
 	for s.used() > s.Budget || s.Policy.Name() == "none" && len(s.Entries) > 0 {
@@ -276,7 +328,11 @@ func (s *Store) Snapshot() map[string]any {
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Created.After(entries[j].Created) })
 	decisions := append([]Decision{}, s.Decisions...)
-	return map[string]any{"entries": entries, "decisions": decisions, "stats": s.Stats, "used_bytes": s.used(), "budget_bytes": s.Budget, "policy": s.Policy.Name(), "predictor_samples": s.model.Samples}
+	storageError := ""
+	if s.storageErr != nil {
+		storageError = s.storageErr.Error()
+	}
+	return map[string]any{"entries": entries, "decisions": decisions, "stats": s.Stats, "used_bytes": s.used(), "budget_bytes": s.Budget, "policy": s.Policy.Name(), "predictor_samples": s.model.Samples, "storage_error": storageError}
 }
 func (s *Store) Clear() error {
 	s.mu.Lock()

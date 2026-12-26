@@ -55,6 +55,7 @@ type Run struct {
 }
 type flight struct{ done chan struct{} }
 type Engine struct {
+	scratch scratchQuota
 	mu      sync.Mutex
 	Cache   *cache.Store
 	Repo    *metadata.Repository
@@ -84,6 +85,10 @@ func New(root string, c *cache.Store, r *metadata.Repository, p Executor, result
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	e := &Engine{Cache: c, Repo: r, Pool: p, Root: root, Results: outputs, runs: map[string]*Run{}, cancel: map[string]context.CancelFunc{}, flights: map[string]*flight{}, ctx: ctx, stop: stop}
+	if err := e.ConfigureScratch(DefaultScratchBudget); err != nil {
+		stop()
+		return nil, err
+	}
 	rows, err := r.List("run")
 	if err != nil {
 		return nil, err
@@ -202,7 +207,7 @@ func (e *Engine) execute(ctx context.Context, r *Run, volatile map[string]bool) 
 		e.finish(r, started, err)
 		return
 	}
-	defer os.RemoveAll(dir)
+	defer e.clearScratch(r.ID, dir)
 	if err := e.update(r, func() { r.State = "running" }); err != nil {
 		e.finish(r, started, err)
 		return
@@ -271,7 +276,7 @@ func (e *Engine) execute(ctx context.Context, r *Run, volatile map[string]bool) 
 				read := time.Since(before).Seconds()
 				if hit {
 					path := filepath.Join(dir, nid+".parquet")
-					if err := cache.Atomic(path, b); err != nil {
+					if err := e.writeScratch(r.ID, path, b); err != nil {
 						return output{err: err}
 					}
 					now := time.Now().UTC()
@@ -354,7 +359,7 @@ func (e *Engine) execute(ctx context.Context, r *Run, volatile map[string]bool) 
 			if dag.Hash(b) != result.Checksum {
 				return output{err: fmt.Errorf("worker output checksum mismatch")}
 			}
-			if err = cache.Atomic(filepath.Join(dir, nid+".parquet"), b); err != nil {
+			if err = e.writeScratch(r.ID, filepath.Join(dir, nid+".parquet"), b); err != nil {
 				return output{err: err}
 			}
 			depKeys := []string{}

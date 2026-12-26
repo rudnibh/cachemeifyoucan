@@ -65,6 +65,10 @@ func (s *Server) Handler() http.Handler {
 	s.started = time.Now()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		if storageErr := s.Engine.Cache.Snapshot()["storage_error"].(string); storageErr != "" {
+			failure(w, 503, fmt.Errorf("cache storage: %s", storageErr))
+			return
+		}
 		reply(w, 200, map[string]any{"status": "ok", "metadata": s.Engine.Repo.Mode(), "active_runs": s.Engine.Active()})
 	})
 	mux.HandleFunc("GET /api/state", s.state)
@@ -157,7 +161,7 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	busy := s.benchmarkKey != ""
 	s.mu.Unlock()
-	reply(w, 200, map[string]any{"runs": runs, "cache": s.Engine.Cache.Snapshot(), "results": s.Engine.Results.Snapshot(), "workers": s.Pool.Snapshot(), "policies": cache.Policies, "benchmark_running": busy, "metadata": s.Engine.Repo.Mode(), "metrics": map[string]any{"experiments": len(runs), "cache_hits": hits, "computed": computed, "skipped": skipped, "estimated_saved_seconds": saved, "cpu_seconds": cpu, "throughput_per_minute": float64(len(runs)) / max(1, time.Since(s.started).Minutes())}})
+	reply(w, 200, map[string]any{"runs": runs, "cache": s.Engine.Cache.Snapshot(), "results": s.Engine.Results.Snapshot(), "scratch": s.Engine.ScratchSnapshot(), "workers": s.Pool.Snapshot(), "policies": cache.Policies, "benchmark_running": busy, "metadata": s.Engine.Repo.Mode(), "metrics": map[string]any{"experiments": len(runs), "cache_hits": hits, "computed": computed, "skipped": skipped, "estimated_saved_seconds": saved, "cpu_seconds": cpu, "throughput_per_minute": float64(len(runs)) / max(1, time.Since(s.started).Minutes())}})
 }
 
 func (s *Server) output(w http.ResponseWriter, r *http.Request) {
@@ -431,5 +435,6 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 	snap := s.Engine.Cache.Snapshot()
 	stats := snap["stats"].(cache.Stats)
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+	fmt.Fprintf(w, "# TYPE cachemeifyoucan_persistence_failures_total counter\ncachemeifyoucan_persistence_failures_total %d\n", stats.PersistenceFailures)
 	fmt.Fprintf(w, "# TYPE cachemeifyoucan_cache_hits_total counter\ncachemeifyoucan_cache_hits_total %d\n# TYPE cachemeifyoucan_cache_misses_total counter\ncachemeifyoucan_cache_misses_total %d\n# TYPE cachemeifyoucan_cache_bytes gauge\ncachemeifyoucan_cache_bytes %d\n# TYPE cachemeifyoucan_active_runs gauge\ncachemeifyoucan_active_runs %d\n# TYPE cachemeifyoucan_evictions_total counter\ncachemeifyoucan_evictions_total %d\n# TYPE cachemeifyoucan_prediction_seconds_total counter\ncachemeifyoucan_prediction_seconds_total %f\n", stats.Hits, stats.Misses, snap["used_bytes"], s.Engine.Active(), stats.Evictions, stats.PredictionSeconds)
 }

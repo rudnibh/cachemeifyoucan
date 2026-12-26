@@ -71,6 +71,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	scratchBudget, err := strconv.ParseInt(env("SCRATCH_BUDGET_BYTES", "2147483648"), 10, 64)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err = eng.ConfigureScratch(scratchBudget); err != nil {
+		log.Fatal(err)
+	}
 	var hot *redis.Client
 	if url := os.Getenv("REDIS_URL"); url != "" {
 		options, err := redis.ParseURL(url)

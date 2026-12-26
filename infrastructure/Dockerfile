@@ -18,8 +18,8 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/server ./cmd/server && \
 FROM python:3.12.10-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DATA_DIR=/data PYTHON=python3 REPLAY_BIN=/app/bin/replay
 WORKDIR /app
-COPY workers/requirements.txt /app/workers/requirements.txt
-RUN pip install --no-cache-dir -r workers/requirements.txt && useradd --uid 10001 --create-home cachemeifyoucan && mkdir /data && chown cachemeifyoucan:cachemeifyoucan /data
+COPY workers/requirements.lock /app/workers/requirements.lock
+RUN pip install --no-cache-dir --require-hashes -r workers/requirements.lock && useradd --uid 10001 --create-home cachemeifyoucan && mkdir /data && chown cachemeifyoucan:cachemeifyoucan /data
 COPY workers ./workers
 COPY benchmarks ./benchmarks
 COPY workflows ./workflows
