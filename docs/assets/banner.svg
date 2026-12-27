@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title description">
+  <title id="title">cachemeifyoucan</title>
+  <desc id="description">Compute once. Experiment freely. A scientific workspace for reusing useful results.</desc>
+  <rect x="1" y="1" width="1198" height="298" rx="20" fill="#f8f8f5" stroke="#e1e1db"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="54" y="62" font-size="12" letter-spacing="3" fill="#6d7078">OPEN SCIENTIFIC WORKSPACE</text>
+    <text x="50" y="134" font-size="57" font-weight="700" letter-spacing="-2.5" fill="#343640">cachemeifyoucan</text>
+    <text x="54" y="184" font-size="25" fill="#555965">Compute once. Experiment freely.</text>
+    <text x="54" y="238" font-size="15" fill="#737680">Reuse useful results. Measure what actually improves.</text>
+  </g>
+  <g stroke="#b3b6b1" stroke-width="2" fill="none">
+    <path d="M860 108H922V182H984"/>
+    <path d="M860 182H922"/>
+    <path d="M860 108C802 108 802 182 860 182" stroke-dasharray="5 6"/>
+  </g>
+  <rect x="812" y="73" width="102" height="70" rx="13" fill="#e9e1f3" stroke="#d6c9e4"/>
+  <rect x="812" y="157" width="102" height="70" rx="13" fill="#e2eee4" stroke="#c9dccd"/>
+  <rect x="984" y="147" width="150" height="70" rx="13" fill="#e2edf4" stroke="#c8dbe8"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="14" text-anchor="middle" fill="#414750">
+    <text x="863" y="114">Prepare</text>
+    <text x="863" y="198">Reuse</text>
+    <text x="1059" y="188">Try something new</text>
+  </g>
+</svg>
