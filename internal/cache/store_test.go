@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"cachemeifyoucan/internal/dag"
 	"os"
 	"path/filepath"
 	"sync"
@@ -202,5 +203,48 @@ func TestRejectMalformedIndex(t *testing.T) {
 		if _, err := Open(root, 100, "lru"); err == nil {
 			t.Fatalf("accepted invalid index: %s", data)
 		}
+	}
+}
+
+func TestObjectWriteFailureRequiresExplicitRecovery(t *testing.T) {
+	root := t.TempDir()
+	s, err := Open(root, 100, "lru")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put(Entry{Key: "old"}, []byte("existing")); err != nil {
+		t.Fatal(err)
+	}
+	// A directory at the destination deterministically prevents atomic publication.
+	blocked := filepath.Join(root, "objects", dag.Hash([]byte("new")))
+	if err := os.Mkdir(blocked, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put(Entry{Key: "new"}, []byte("new")); err == nil {
+		t.Fatal("object publication unexpectedly succeeded")
+	}
+	if s.Snapshot()["storage_error"] == "" || s.Stats.PersistenceFailures != 1 {
+		t.Fatal("object write failure was not exposed")
+	}
+	if _, _, ok := s.Get("old"); ok {
+		t.Fatal("cache hit served while storage faulted")
+	}
+	if err := s.Put(Entry{Key: "other"}, []byte("other")); err == nil {
+		t.Fatal("write accepted while storage faulted")
+	}
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Configure("lru", 100); err != nil {
+		t.Fatal(err)
+	}
+	if s.Snapshot()["storage_error"] != "" {
+		t.Fatal("explicit recovery did not clear fault")
+	}
+	if b, _, ok := s.Get("old"); !ok || string(b) != "existing" {
+		t.Fatal("previously published object lost")
+	}
+	if err := s.Put(Entry{Key: "new"}, []byte("new")); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -251,7 +251,9 @@ func (s *Store) Put(e Entry, b []byte) error {
 	path := filepath.Join(s.Root, "objects", e.Checksum)
 	if old, err := os.ReadFile(path); err != nil || dag.Hash(old) != e.Checksum {
 		if err = Atomic(path, b); err != nil {
-			return err
+			s.storageErr = fmt.Errorf("publish cache object: %w", err)
+			s.Stats.PersistenceFailures++
+			return s.storageErr
 		}
 	}
 	e.WriteSeconds = time.Since(start).Seconds()
