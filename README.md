@@ -8,6 +8,8 @@ An open-source scientific workflow engine that executes directed acyclic graphs,
 
 ## Architecture
 
+See the [architecture and data lifecycle](docs/architecture.md) for execution, storage ownership and recovery details.
+
 ```mermaid
 flowchart LR
     UI[React + TypeScript console] --> API[Go REST API]

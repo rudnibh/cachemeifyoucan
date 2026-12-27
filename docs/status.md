@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-26. Work resumed with benchmark admission, isolation and cancellation cleanup hardening.
+Last updated: 2026-12-27. Research campaign and publication validation are in progress.
 
 This is an experimental research system. Implemented does not mean production validated. The full original scope is not complete.
 
@@ -24,6 +24,8 @@ This is an experimental research system. Implemented does not mean production va
 
 - Hash-locked Python dependencies enforced in setup, Docker and CI; clean Python 3.12 test environment installed successfully.
 - Cache storage failures are exposed, failed publication preserves previously indexed objects, and orphan collection follows successful index publication. Scratch reservations prevent concurrent run copies from exceeding their separate budget.
+- OpenAPI contract, architecture/data-lifecycle documentation, crash recovery and operating procedures.
+- Campaign output protection, owned subprocess cleanup and atomic status manifests. Report generation rejects incomplete matrices, trace/revision mismatches and stale summaries; figure manifests identify the source data.
 
 ## Verified
 
@@ -42,6 +44,9 @@ This is an experimental research system. Implemented does not mean production va
 - `make lint` passes, including Ruff with numerical thread limits still configured before scientific imports.
 - Six Playwright checks pass across desktop and mobile Chromium: all seven views, graph rendering, responsive widths, theme persistence, result downloads, and confirmation before deletion. Overview and Studio screenshots were visually reviewed. Tests use isolated UI fixtures; scientific results are verified separately by live integration.
 - Result-store race tests cover quota enforcement under concurrent admission, corruption, restart persistence, deletion, invalid names, and accounting for unpublished crash leftovers. Live integration verifies downloads after cache clearing and no-cache execution, plus rejection and removal of a corrupted retained output.
+- Hosted [run 51982795121](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51982795121) passed for `429f143`, including Chromium, Firefox and WebKit checks, an actual Compose image build/deployment with PostgreSQL, Redis and two workers, API restart, and LaTeX compilation.
+- Live CERN source download, conversion and worker consumption passed for a 1,000-row subset; see [dataset provenance](datasets.md).
+- Twelve reporting/campaign unit checks pass locally, covering complete reports, incomplete/duplicate trials, tampered summaries/traces, configuration and engine mismatches, output protection and subprocess cancellation/failure cleanup.
 
 ## Local validation environment
 
@@ -49,11 +54,7 @@ Browser checks used Node 22 and the existing local Chrome executable. The instal
 
 ## Not yet completed or validated
 
-- Hosted Docker Compose runtime validation passed in [run 51981586372](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51981586372): actual image build, PostgreSQL, Redis, two workers, ML reuse and API restart. The local daemon is unavailable.
-- Firefox and WebKit verification is enabled in hosted CI; final run status is recorded below when complete.
 - Actual repeated benchmark campaign, generated research figures and evaluated policy results. No benchmark superiority claim is justified.
-- Hosted LaTeX compilation passed in [run 51981586372](https://github.com/rudnibh/cachemeifyoucan/actions/runs/51981586372), with the compiled paper uploaded as a CI artifact.
-- Live CERN source was downloaded and converted successfully (1,000-row subset); see [dataset provenance](datasets.md).
 - Exhaustive metrics and reliability review beyond the release regression suite.
 - Optional S3 adapter and remote-volume deployment support.
 

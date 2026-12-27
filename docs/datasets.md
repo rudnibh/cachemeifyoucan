@@ -33,7 +33,7 @@ The manifest records source URL/checksum, artifact checksum, actual row count, s
 
 ROOT metadata may vary between conversions, so repeated conversion is not promised to produce identical bytes. Preserve the original CSV and the generated artifact/manifest/workflow for exact reruns. Imports use separate temporary directories and clean staging on ordinary failures. Publication uses an atomic rename per file, not a crash-atomic transaction for all three files; inspect incomplete bundles after a crash.
 
-Offline conversion, worker consumption/checksum rejection, concurrent imports, malformed inputs, size bounds and staging cleanup have regression coverage. The download path is tested with a controlled response, not a live CERN download; live validation remains outstanding. See [implementation status](status.md).
+Offline conversion, worker consumption/checksum rejection, concurrent imports, malformed inputs, size bounds and staging cleanup have regression coverage. Unit tests exercise the download path with a controlled response. A separate live CERN validation is recorded below. See [implementation status](status.md).
 
 ## Release validation
 

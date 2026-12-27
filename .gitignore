@@ -20,3 +20,10 @@ research/results/*.csv
 research/figures/*.png
 research/figures/*.pdf
 !research/results/.gitkeep
+# Only the reviewed, completed campaign is published; other runs stay local.
+research/results/*/
+!research/results/validated/
+research/results/validated/*
+!research/results/validated/*.json
+!research/results/validated/*.csv
+!research/results/validated/README.md
